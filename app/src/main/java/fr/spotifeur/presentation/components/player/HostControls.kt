@@ -77,7 +77,7 @@ internal fun HostPill(background: Color, content: Color, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun HostSheet(onDismiss: () -> Unit, onOpenSettings: () -> Unit) {
+internal fun HostSheet(onDismiss: () -> Unit, onOpenSettings: () -> Unit, model: fr.spotifeur.SpotifeurModel? = null) {
     val store = HostSettingsStore.get(LocalContext.current)
     val settings by store.settings.collectAsStateWithLifecycle()
     val status by HostRuntime.status.collectAsStateWithLifecycle()
@@ -90,6 +90,7 @@ internal fun HostSheet(onDismiss: () -> Unit, onOpenSettings: () -> Unit) {
                         label = { Text(hostModeName(mode.id)) })
                 }
             }
+            model?.let { HostTalkButton(it) }
             HostSessionSection(status.session)
             if (status.quietUntil > System.currentTimeMillis()) Text(stringResource(R.string.host_sheet_quiet_on), color = MaterialTheme.colorScheme.primary)
             FilledTonalButton(onClick = { HostRuntime.talkAfterThisSong(); onDismiss() }, Modifier.fillMaxWidth()) {
