@@ -105,7 +105,7 @@ class HostProfileCondenser(private val transport: Transport = OkHttpTransport) {
     /** Blocking POST; throws [IOException] when the network fails. */
     fun interface Transport { fun post(url: String, apiKey: String, body: String): Reply }
 
-    /** Tries [models] in order; a model that does not exist moves on to the next one, any other failure stops. */
+    /** Tries [models] in order; a model that does not exist or cuts its answer short moves on to the next one, any other failure stops. */
     suspend fun condense(apiKey: String, raw: String, models: List<String>): CondenseResult = withContext(Dispatchers.IO) {
         val text = raw.trim().take(HostProfile.MAX_RAW)
         if (text.isEmpty()) return@withContext CondenseResult.Failed(LiveFailure.EMPTY)
@@ -116,20 +116,24 @@ class HostProfileCondenser(private val transport: Transport = OkHttpTransport) {
             } catch (_: UnknownHostException) { return@withContext CondenseResult.Failed(LiveFailure.OFFLINE) }
             catch (_: IOException) { return@withContext CondenseResult.Failed(LiveFailure.OFFLINE) }
             last = result(reply, model)
-            if (last !is CondenseResult.Failed || last.failure != LiveFailure.MODEL_NOT_FOUND) return@withContext last
+            val moveOn = last is CondenseResult.Failed && (last.failure == LiveFailure.MODEL_NOT_FOUND || last.detail == CUT_OFF)
+            if (!moveOn) return@withContext last
         }
         last
     }
 
     companion object {
         private const val BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
+        /** Thinking models spend part of the output budget on thoughts: a small budget cut the list after a few lines. */
+        private const val MAX_OUTPUT_TOKENS = 8192
+        const val CUT_OFF = "cut off"
 
         fun url(model: String) = "$BASE$model:generateContent"
 
         fun requestBody(text: String): String = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", HostProfilePrompts.condenseInstruction))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", text)))))
-            .put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", 2048))
+            .put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", MAX_OUTPUT_TOKENS))
             .toString()
 
         /** Reads one reply. Error bodies are classified like Live API errors; 400 with a key message is a bad key. */
@@ -139,8 +143,12 @@ class HostProfileCondenser(private val transport: Transport = OkHttpTransport) {
                 return CondenseResult.Failed(failure, "HTTP ${reply.code}")
             }
             val json = try { JSONObject(reply.body) } catch (_: JSONException) { return CondenseResult.Failed(LiveFailure.OTHER, "bad reply") }
-            val parts = json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-            val text = (0 until (parts?.length() ?: 0)).joinToString("") { parts!!.optJSONObject(it)?.optString("text").orEmpty() }.trim()
+            val candidate = json.optJSONArray("candidates")?.optJSONObject(0)
+            // A list that stopped at the token limit is missing facts: better another model than half a profile.
+            if (candidate?.optString("finishReason") == "MAX_TOKENS") return CondenseResult.Failed(LiveFailure.OTHER, CUT_OFF)
+            val parts = candidate?.optJSONObject("content")?.optJSONArray("parts")
+            val text = (0 until (parts?.length() ?: 0)).mapNotNull { parts!!.optJSONObject(it) }
+                .filterNot { it.optBoolean("thought") }.joinToString("") { it.optString("text") }.trim()
             if (text.isEmpty()) {
                 val blocked = json.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
                 return CondenseResult.Failed(LiveFailure.EMPTY, if (blocked.isNotEmpty()) "blocked" else "no text")

@@ -105,4 +105,17 @@ class HostTimingAndProfileTest {
         assertEquals(LiveFailure.OTHER, (failure { HostProfileCondenser.Reply(200, "not json") } as CondenseResult.Failed).failure)
         assertEquals(LiveFailure.EMPTY, (HostProfileCondenser(FakeTransport(emptyMap())).condense("k", "   ", listOf("a")) as CondenseResult.Failed).failure)
     }
+
+    @Test fun aListCutShortByThinkingMovesOnAndThoughtsAreNotKept() = runBlocking {
+        val transport = FakeTransport(mapOf(
+            "thinker" to { HostProfileCondenser.Reply(200,
+                """{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"- Name: Ni"}]}}]}""") },
+            "steady" to { HostProfileCondenser.Reply(200,
+                """{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"planning...","thought":true},{"text":"- Name: Nikos"}]}}]}""") },
+        ))
+        val result = HostProfileCondenser(transport).condense("k", "I am Nikos", listOf("thinker", "steady"))
+        assertEquals(CondenseResult.Done("- Name: Nikos", "steady"), result)
+        val body = JSONObject(HostProfileCondenser.requestBody("x"))
+        assertTrue(body.getJSONObject("generationConfig").getInt("maxOutputTokens") >= 8192)
+    }
 }
