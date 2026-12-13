@@ -44,7 +44,7 @@ object FeedParser {
             runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
             runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
         }
-        val document = factory.newDocumentBuilder().parse(InputSource(StringReader(xml.trimStart('﻿', ' ', '\n', '\r', '\t'))))
+        val document = factory.newDocumentBuilder().parse(InputSource(StringReader(xml.trimStart('\uFEFF', ' ', '\n', '\r', '\t'))))
         val root = document.documentElement
         val entries = elements(root, "item").ifEmpty { elements(root, "entry") }
         val channel = elements(root, "channel").firstOrNull() ?: root
