@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="karaoke_on">Karaoke: remove the vocals</string>
+    <string name="karaoke_off">Karaoke on: bring the vocals back</string>
+    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_explain">Removes the singer\'s voice so you can sing along with the lyrics. It runs on your phone with an AI model that is downloaded once (%1$d MB). Each song starts a few seconds later while it is prepared.</string>
+    <string name="karaoke_credit">Vocal separation: Spleeter by Deezer (MIT licence), converted by the sherpa-onnx project.</string>
+    <string name="karaoke_download">Download and turn on</string>
+    <string name="karaoke_turn_on">Turn on</string>
+    <string name="karaoke_delete">Delete model</string>
+    <string name="karaoke_cancel">Cancel</string>
+    <string name="karaoke_failed">The model could not be downloaded or loaded. Check the connection and try again.</string>
+</resources>

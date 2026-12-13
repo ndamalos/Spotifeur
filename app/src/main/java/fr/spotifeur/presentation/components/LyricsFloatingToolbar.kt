@@ -153,6 +153,8 @@ fun LyricsFloatingToolbar(
         
         Spacer(modifier = Modifier.width(8.dp))
 
+        KaraokeButton(backgroundColor, onBackgroundColor, accentColor, onAccentColor)
+
         IconButton(
             colors = IconButtonDefaults.iconButtonColors(
                 containerColor = backgroundColor,

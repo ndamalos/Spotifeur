@@ -25,6 +25,8 @@ android {
         versionCode = 26
         versionName = "1.7.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // ONNX Runtime (karaoke) ships a large native library per ABI: keep 64-bit phones and the x86_64 emulator.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         buildConfigField("boolean", "FDROID", fdroid.toString())
         buildConfigField("boolean", "NATIVE_RUNTIME", nativeRuntime.toString())
         buildConfigField("boolean", "FORCE_OFFLINE", project.hasProperty("spotifeurNoInternet").toString())
@@ -75,6 +77,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("com.google.protobuf:protobuf-javalite:4.32.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
