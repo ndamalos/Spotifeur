@@ -46,10 +46,17 @@ internal class RadioHost(private val context: Context, private val player: Playe
     private var breakJob: Job? = null
     private var quotaStrikes = 0
     private var lastItemId: String? = null
+    private var trackStartedAt = 0L
+    private val intro = HostIntro(context)
+    /** How the last breaks opened, so the next one opens differently. */
+    private val openings = ArrayDeque<String>()
+    private val random = kotlin.random.Random.Default
 
     /** A clip ready for the change from [afterId] to [beforeId]. */
     private class Prepared(val afterId: String, val beforeId: String?, val pcm: ByteArray, val transcript: String, val createdAt: Long,
-        val timing: BreakTiming)
+        val timing: BreakTiming, val stage: SessionRules.Stage? = null,
+        /** Over an intro of known length: wait this long after the song starts, so the voice ends as the singing begins. */
+        val delayMs: Long = 0)
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -60,6 +67,7 @@ internal class RadioHost(private val context: Context, private val player: Playe
     fun start() {
         HostRuntime.commands = this
         lastItemId = player.currentMediaItem?.mediaId
+        trackStartedAt = System.currentTimeMillis()
         player.addListener(listener)
         scope.launch {
             while (true) {
@@ -99,10 +107,11 @@ internal class RadioHost(private val context: Context, private val player: Playe
         if (duration - player.currentPosition > PREPARE_AHEAD_MS || decidedFor == item.mediaId) return
         decidedFor = item.mediaId
         val now = System.currentTimeMillis()
-        state = state.copy(quietUntil = HostRuntime.status.value.quietUntil)
+        state = state.copy(quietUntil = maxOf(state.quietUntil, HostRuntime.status.value.quietUntil))
+        val session = HostRuntime.status.value.session?.let { if (SessionRules.expired(it, now)) { setSession(null); null } else it }
         val unavailable = unavailableReason(settings)
-        val due = unavailable == null && BreakScheduler.isDue(settings.mode(), state, now)
-        note("decision mode=${settings.activeMode} due=$due reason=${unavailable ?: BreakScheduler.reason(settings.mode(), state, now)} " +
+        val due = unavailable == null && BreakScheduler.isDue(settings.mode(), state, now, session)
+        note("decision mode=${settings.activeMode} due=$due reason=${unavailable ?: BreakScheduler.reason(settings.mode(), state, now, session)} " +
             "between=${settings.betweenSongs} intro=${settings.overIntro}")
         if (!due) return
         val nextIndex = player.nextMediaItemIndex
@@ -112,10 +121,21 @@ internal class RadioHost(private val context: Context, private val player: Playe
     }
 
     private suspend fun prepare(settings: HostSettings, ending: MediaItem, next: MediaItem?) {
-        val timing = BreakScheduler.timingFor(settings, state.breaksPlayed, hasNext = next != null)
+        val breakIndex = state.breaksPlayed
+        val session = HostRuntime.status.value.session
+        val stage = SessionRules.due(session, System.currentTimeMillis())
+        // The intro length comes from synced lyrics; unknown intros alternate as before.
+        val introMs = if (settings.overIntro && next != null) intro.introMs(next) else null
+        var timing = BreakScheduler.timingFor(settings, breakIndex, hasNext = next != null,
+            instrumentalIntro = introMs?.let { it >= BreakScheduler.MIN_INTRO_MS })
+        val introSeconds = introMs?.takeIf { timing == BreakTiming.OVER_INTRO }?.let { it / 1000.0 }
+        val length = BreakScheduler.lengthFor(settings.mode(), random.nextDouble(), stage, introSeconds)
+        note("plan timing=${timing.key} length=${length.key} intro=${introMs ?: "unknown"} session=${stage?.name?.lowercase() ?: "-"}")
         if (BuildConfig.DEBUG && withContext(Dispatchers.IO) { File(context.filesDir, DEBUG_CLIP_FLAG).exists() }) {
             // Debug builds only: a synthetic clip stands in for Gemini, to test breaks without a key.
-            prepared = Prepared(ending.mediaId, next?.mediaId, HostTestClip.pcm(DEBUG_CLIP_SECONDS), "", System.currentTimeMillis(), timing)
+            val pcm = HostTestClip.pcm(DEBUG_CLIP_SECONDS)
+            prepared = Prepared(ending.mediaId, next?.mediaId, pcm, "", System.currentTimeMillis(), timing, stage,
+                postDelay(timing, introMs, pcm))
             note("ready synthetic ${DEBUG_CLIP_SECONDS}s timing=${timing.key}")
             return
         }
@@ -131,7 +151,11 @@ internal class RadioHost(private val context: Context, private val player: Playe
             // Only the shortened profile (or its first part) goes in a break, never the whole pasted text.
             val profileText = if (remembers) profiles.profile.value.forPrompt else ""
             val breakContext = BreakContext(ending.asHostTrack(), next?.asHostTrack(), "%02d:%02d".format(clock.hour, clock.minute),
-                HostPrompt.partOfDay(clock.hour), timing == BreakTiming.OVER_INTRO)
+                HostPrompt.partOfDay(clock.hour), timing == BreakTiming.OVER_INTRO, length = length, introSeconds = introSeconds,
+                riff = introSeconds != null && introSeconds >= RIFF_MIN_INTRO_S && breakIndex % RIFF_EVERY == RIFF_EVERY - 1,
+                mentionTime = stage != null || breakIndex % 3 == 0, useProfile = breakIndex % 3 == 1,
+                session = if (session != null && stage != null) SessionRules.describe(session, stage, now) else "",
+                recentOpenings = openings.toList())
             val mixing = settings.secondaryStyle == SecondaryStyle.MIX && settings.secondaryLanguage != null
             var request = LiveRequest(settings.model, mode.voice, language.takeUnless { mixing },
                 HostPrompt.systemInstruction(settings, mode, language, memoryText, profileText), HostPrompt.userTurn(breakContext))
@@ -143,10 +167,17 @@ internal class RadioHost(private val context: Context, private val player: Playe
             }
             when (result) {
                 is LiveResult.Audio -> {
-                    note("ready ${"%.1f".format(result.pcm.size / 2f / GeminiLive.SAMPLE_RATE)}s firstAudio=${result.firstAudioMs}ms " +
-                        "total=${result.totalMs}ms model=${request.model} voice=${request.voice} timing=${timing.key}")
+                    val clipMs = clipMs(result.pcm)
+                    // A clip that would run into the singing goes in a pause instead, when pauses are allowed.
+                    if (timing == BreakTiming.OVER_INTRO && introMs != null && clipMs > introMs - INTRO_END_MS && settings.betweenSongs) {
+                        note("clip ${clipMs}ms longer than intro ${introMs}ms: between songs instead")
+                        timing = BreakTiming.BETWEEN
+                    }
+                    note("ready ${"%.1f".format(clipMs / 1000f)}s firstAudio=${result.firstAudioMs}ms " +
+                        "total=${result.totalMs}ms model=${request.model} voice=${request.voice} timing=${timing.key} length=${length.key}")
                     quotaStrikes = 0
-                    prepared = Prepared(ending.mediaId, next?.mediaId, result.pcm, result.transcript, System.currentTimeMillis(), timing)
+                    prepared = Prepared(ending.mediaId, next?.mediaId, result.pcm, result.transcript, System.currentTimeMillis(), timing,
+                        stage, postDelay(timing, introMs, result.pcm))
                 }
                 is LiveResult.Failed -> onFailure(result)
             }
@@ -154,6 +185,14 @@ internal class RadioHost(private val context: Context, private val player: Playe
             HostRuntime.update { it.copy(preparing = false) }
         }
     }
+
+    private fun clipMs(pcm: ByteArray): Long = pcm.size / 2L * 1000 / GeminiLive.SAMPLE_RATE
+
+    /** Over a known intro, start late enough that the voice ends just before the singing ("hitting the post"). */
+    private fun postDelay(timing: BreakTiming, introMs: Long?, pcm: ByteArray): Long =
+        if (timing != BreakTiming.OVER_INTRO || introMs == null) 0 else (introMs - clipMs(pcm) - INTRO_END_MS).coerceIn(0, MAX_POST_DELAY_MS)
+
+    private fun setSession(session: HostSession?) = HostRuntime.update { it.copy(session = session) }
 
     private fun onFailure(result: LiveResult.Failed) {
         note("not ready ${result.failure} ${result.detail.take(80)}")
@@ -192,9 +231,26 @@ internal class RadioHost(private val context: Context, private val player: Playe
         }
         val play = clip != null && skip == null
         if (!play) fetch?.cancel()
-        state = BreakScheduler.afterTransition(settings.mode(), state, hadBreak = play, now = now)
+        // A song left within its first seconds by a skip: after two, the listener is hunting and the host keeps quiet.
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && previous != null && previous != item?.mediaId) {
+            val before = state.quietUntil
+            state = BreakScheduler.afterSkip(state, now - trackStartedAt, now)
+            if (state.quietUntil > before) {
+                note("quiet after quick skips until ${state.quietUntil}")
+                HostRuntime.update { it.copy(quietUntil = state.quietUntil) }
+            }
+        } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) state = state.copy(quickSkips = 0)
+        trackStartedAt = now
+        state = BreakScheduler.afterTransition(settings.mode(), state, hadBreak = play, now = now, random = random.nextDouble())
+        if (play && clip?.stage != null) HostRuntime.status.value.session?.let { setSession(SessionRules.after(it, clip.stage)) }
         if (clip != null || skip != null) note(if (play) "transition play timing=${clip!!.timing.key}" else "transition no break: $skip")
-        if (play && clip != null) breakJob = scope.launch { guarded("break") { playBreak(clip, clip.timing, item?.mediaId) } }
+        if (play && clip != null) {
+            if (clip.transcript.isNotBlank()) {
+                openings.addLast(HostPrompt.opening(clip.transcript))
+                while (openings.size > RECENT_OPENINGS) openings.removeFirst()
+            }
+            breakJob = scope.launch { guarded("break") { playBreak(clip, clip.timing, item?.mediaId) } }
+        }
     }
 
     private suspend fun playBreak(clip: Prepared, timing: BreakTiming, trackId: String?) {
@@ -217,7 +273,9 @@ internal class RadioHost(private val context: Context, private val player: Playe
     }
 
     private suspend fun mixIntoMusic(clip: Prepared, trackId: String?): String {
-        val session = HostMix.start(clip.pcm, DUCKED, RAMP_MS.toInt()) ?: return overIntroSeparately(clip, trackId)
+        // The delay counts from the start of the song, which began a moment ago.
+        val session = HostMix.start(clip.pcm, DUCKED, RAMP_MS.toInt(), (clip.delayMs - player.currentPosition).coerceAtLeast(0))
+            ?: return overIntroSeparately(clip, trackId)
         try {
             // The session advances only as the music plays, so this waits through pauses.
             while (!session.finished) {
@@ -237,6 +295,8 @@ internal class RadioHost(private val context: Context, private val player: Playe
         var unplugged = false
         val noisy = noisyReceiver { unplugged = true }
         try {
+            delay((clip.delayMs - player.currentPosition).coerceAtLeast(0))
+            if (player.currentMediaItem?.mediaId != trackId) return "song-changed"
             ramp(originalVolume, originalVolume * DUCKED)
             // A lost audio focus (call, voice message) suppresses the music: the voice stops with it.
             val complete = voice.play(clip.pcm) {
@@ -328,6 +388,19 @@ internal class RadioHost(private val context: Context, private val player: Playe
         decidedFor = null
     }
 
+    override fun startSession(session: HostSession) {
+        setSession(session)
+        note("session start kind=${session.kind.key} minutes=${session.minutes}")
+        // The kick-off is spoken at the next song change, even inside the last 30 seconds of this one.
+        decidedFor = null
+    }
+
+    override fun endSession() {
+        val session = HostRuntime.status.value.session ?: return
+        setSession(session.copy(endedAt = System.currentTimeMillis()))
+        decidedFor = null
+    }
+
     override fun quietFor(minutes: Int) {
         val until = System.currentTimeMillis() + minutes * 60_000L
         state = state.copy(quietUntil = until, forceNext = false)
@@ -347,6 +420,12 @@ internal class RadioHost(private val context: Context, private val player: Playe
         const val RAMP_MS = 400L
         const val RAMP_STEPS = 8
         const val POLL_MS = 100L
+        /** The voice ends this long before the singing. */
+        const val INTRO_END_MS = 500L
+        const val MAX_POST_DELAY_MS = 20_000L
+        const val RIFF_EVERY = 5
+        const val RIFF_MIN_INTRO_S = 8.0
+        const val RECENT_OPENINGS = 5
         const val DEBUG_CLIP_FLAG = "host-debug-synthetic-break"
         const val DEBUG_CLIP_SECONDS = 12
     }

@@ -13,21 +13,28 @@ import java.nio.ByteOrder
  * in the player's sink, a pause, a lost audio focus (a call, a voice message) or a new output device
  * applies to the voice exactly as to the music. Pure arithmetic, so it is unit-tested.
  */
-internal class MixSession(voice24k: ShortArray, val sampleRate: Int, private val duckTo: Float, private val rampFrames: Int) {
+internal class MixSession(voice24k: ShortArray, val sampleRate: Int, private val duckTo: Float, private val rampFrames: Int,
+    /** Music frames played untouched before the ramp down, so the voice ends as the singing starts. */
+    startDelayFrames: Int = 0) {
     /** The voice at the music's sample rate, mono. */
     private val voice: ShortArray = resample(voice24k, GeminiLive.SAMPLE_RATE, sampleRate)
-    private var frame = 0
+    /** Negative while waiting for the start; 0 is the start of the ramp down. */
+    private var frame = -startDelayFrames.coerceAtLeast(0)
     @Volatile private var skipAt = -1
     val voiceFrames: Int get() = voice.size
     @Volatile var finished = false
         private set
     /** Frames of music that went through, for the diagnostic report. */
-    val framesMixed: Int get() = frame
+    val framesMixed: Int get() = frame.coerceAtLeast(0)
 
     val skipped: Boolean get() = skipAt >= 0
 
     /** Fades the voice out at once and brings the music back. */
-    fun skip() { if (skipAt < 0) skipAt = frame }
+    fun skip() {
+        if (skipAt >= 0) return
+        // Skipped before the voice began: nothing was ducked, so nothing to bring back.
+        if (frame <= 0) { skipAt = 0; finished = true } else skipAt = frame
+    }
 
     /** Gain of the music at [f]: down, held, then up after the voice (or after a skip). */
     fun musicGain(f: Int): Float {
@@ -57,8 +64,9 @@ internal class MixSession(voice24k: ShortArray, val sampleRate: Int, private val
     fun mix(samples: ShortArray, count: Int, channels: Int) {
         var i = 0
         while (i + channels <= count) {
-            val gain = musicGain(frame)
-            val v = voiceSample(frame)
+            val waiting = frame < 0 || finished
+            val gain = if (waiting) 1f else musicGain(frame)
+            val v = if (waiting) 0f else voiceSample(frame)
             for (c in 0 until channels) {
                 val mixed = samples[i + c] * gain + v
                 samples[i + c] = mixed.coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort()
@@ -66,7 +74,7 @@ internal class MixSession(voice24k: ShortArray, val sampleRate: Int, private val
             i += channels
             frame++
         }
-        if (frame >= endOfVoice() + maxOf(rampFrames, FADE_FRAMES)) finished = true
+        if (frame >= 0 && frame >= endOfVoice() + maxOf(rampFrames, FADE_FRAMES)) finished = true
     }
 
     companion object {
@@ -104,9 +112,10 @@ internal object HostMix {
     val available: Boolean get() = sampleRate > 0
 
     /** Starts mixing [pcm] (24 kHz mono 16-bit) into the music from the next buffer on. */
-    fun start(pcm: ByteArray, duckTo: Float, rampMs: Int): MixSession? {
+    fun start(pcm: ByteArray, duckTo: Float, rampMs: Int, delayMs: Long = 0): MixSession? {
         val rate = sampleRate.takeIf { it > 0 } ?: return null
-        return MixSession(MixSession.fromPcm(pcm), rate, duckTo, rate * rampMs / 1000).also { session = it }
+        val delayFrames = (rate * delayMs / 1000).toInt()
+        return MixSession(MixSession.fromPcm(pcm), rate, duckTo, rate * rampMs / 1000, delayFrames).also { session = it }
     }
 
     fun skip() { session?.skip() }

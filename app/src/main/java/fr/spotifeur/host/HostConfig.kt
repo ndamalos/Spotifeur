@@ -93,7 +93,8 @@ data class HostMode(
                 voice = hostVoice(json.optString("voice", fallback?.voice ?: DEFAULT_HOST_VOICE)).name,
                 everySongs = json.optInt("everySongs", fallback?.everySongs ?: 4).coerceIn(0, 20),
                 breakSeconds = json.optInt("breakSeconds", fallback?.breakSeconds ?: 10).coerceIn(5, 40),
-                personality = json.optString("personality", fallback?.personality.orEmpty()).take(MAX_PERSONALITY),
+                personality = json.optString("personality", fallback?.personality.orEmpty()).take(MAX_PERSONALITY)
+                    .let { if (it in V1_PERSONALITIES && fallback != null) fallback.personality else it },
                 quietIntervalMinutes = json.optInt("quietIntervalMinutes", fallback?.quietIntervalMinutes ?: 0).coerceIn(0, 180),
             )
         }
@@ -103,12 +104,23 @@ data class HostMode(
 const val MAX_PERSONALITY = 400
 
 val DEFAULT_MODES: List<HostMode> = listOf(
-    HostMode("gym", "Alnilam", 4, 10, "A hype coach. Short, punchy lines that push me through the next set."),
-    HostMode("running", "Sadachbia", 3, 8, "A running buddy. Very short cues about pace and breathing, matched to the beat."),
-    HostMode("driving", "Iapetus", 3, 12, "A calm road companion. One sentence at a time. Never ask me questions."),
-    HostMode("study", "Algenib", 0, 8, "A quiet study partner. One short sentence, then let me focus.", quietIntervalMinutes = 45),
-    HostMode("work", "Sulafat", 5, 10, "A warm colleague. Light, encouraging, never distracting."),
-    HostMode("cooking", "Aoede", 2, 20, "A chatty friend in the kitchen. Fun facts about the songs and good vibes."),
+    HostMode("gym", "Alnilam", 4, 10, "A loud, funny gym DJ who lives for the next rep. Punchy lines, one form or rest cue, then slam into the song."),
+    HostMode("running", "Sadachbia", 3, 8, "A running coach who is also your mate: warm, playful, honest. Short cues on breathing and effort, kindness first, " +
+        "permission to go slow on easy days, a lift on the hard bits."),
+    HostMode("driving", "Iapetus", 3, 12, "A smooth drive-time presenter. Easy charm, one thought at a time, never asks anything."),
+    HostMode("study", "Algenib", 0, 8, "A quiet late-night presenter keeping you company. A few calm words, then lets you focus.", quietIntervalMinutes = 45),
+    HostMode("work", "Sulafat", 5, 10, "A bright daytime presenter. Light, witty, never distracting."),
+    HostMode("cooking", "Aoede", 2, 20, "A chatty friend in the kitchen with great taste in music. Little stories about the songs, good vibes, a food joke now and then."),
+)
+
+/** The first default characters: a mode still carrying one gets the current default instead. */
+private val V1_PERSONALITIES = setOf(
+    "A hype coach. Short, punchy lines that push me through the next set.",
+    "A running buddy. Very short cues about pace and breathing, matched to the beat.",
+    "A calm road companion. One sentence at a time. Never ask me questions.",
+    "A quiet study partner. One short sentence, then let me focus.",
+    "A warm colleague. Light, encouraging, never distracting.",
+    "A chatty friend in the kitchen. Fun facts about the songs and good vibes.",
 )
 
 fun defaultMode(id: String): HostMode? = DEFAULT_MODES.firstOrNull { it.id == id }

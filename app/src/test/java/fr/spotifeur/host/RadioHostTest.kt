@@ -59,18 +59,20 @@ class RadioHostTest {
         assertTrue(HostPrompt.languageRule(mixed, "el-GR").startsWith("RESPOND IN Greek, mixing in some English"))
     }
 
-    @Test fun promptCarriesModeLengthNamesAndMemory() {
+    @Test fun promptCarriesModeEnergyNamesAndMemory() {
         val settings = HostSettings()
         val system = HostPrompt.systemInstruction(settings, gym, "el-GR", "- Often listens to Muse")
-        assertTrue(system.contains("about 10 seconds"))
-        assertTrue(system.contains("exactly as they are written"))
-        assertTrue(system.contains("hype coach"))
+        assertTrue(system.contains("exactly as written"))
+        assertTrue(system.contains(gym.personality))
+        assertTrue(system.contains("Energy: high"))
+        assertTrue(system.contains("never read out web addresses", ignoreCase = true))
         assertTrue(system.endsWith("- Often listens to Muse"))
         assertFalse(HostPrompt.systemInstruction(settings, gym, "el-GR", "").contains("What you know"))
         val turn = HostPrompt.userTurn(BreakContext(HostTrack("Uprising", "Muse"), HostTrack("Ζάλη", "Μίλτος Πασχαλίδης", "Αφανείς"),
             "07:30", HostPrompt.partOfDay(7), overIntro = false))
-        assertEquals("It is 07:30 (morning). The song that just played: \"Uprising\" by Muse. " +
-            "Up next: \"Ζάλη\" by Μίλτος Πασχαλίδης (album \"Αφανείς\"). Do your radio break now.", turn)
+        assertTrue(turn.startsWith("It is 07:30 (morning). The song that just played: \"Uprising\" by Muse. " +
+            "Up next: \"Ζάλη\" by Μίλτος Πασχαλίδης (album \"Αφανείς\")."))
+        assertTrue(turn.endsWith("A short break: at most 26 words, then stop. Go."))
         assertTrue(HostPrompt.userTurn(BreakContext(null, HostTrack("A", ""), "23:00", "night", overIntro = true))
             .contains("over the intro of: \"A\" by an unknown artist"))
     }

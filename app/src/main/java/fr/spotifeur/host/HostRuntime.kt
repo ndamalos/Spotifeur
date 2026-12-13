@@ -15,6 +15,8 @@ data class HostStatus(
     val quietUntil: Long = 0,
     /** Gemini refused the key; no request is made until it changes. */
     val keyRefused: Boolean = false,
+    /** What the listener is doing this session, or null. */
+    val session: HostSession? = null,
 )
 
 /** The commands the player screens send to the host running in the playback service. */
@@ -22,6 +24,8 @@ interface HostCommands {
     fun skipBreak()
     fun talkAfterThisSong()
     fun quietFor(minutes: Int)
+    fun startSession(session: HostSession)
+    fun endSession()
 }
 
 /** Shared between the playback service, which runs the host, and the screens (same process). */
@@ -38,4 +42,8 @@ object HostRuntime {
     fun skipBreak() { commands?.skipBreak() }
     fun talkAfterThisSong() { commands?.talkAfterThisSong() }
     fun quietFor(minutes: Int) { commands?.quietFor(minutes) }
+    fun startSession(preset: SessionPreset) {
+        commands?.startSession(HostSession(preset.goal, preset.kind, preset.minutes, System.currentTimeMillis()))
+    }
+    fun endSession() { commands?.endSession() }
 }
