@@ -128,4 +128,14 @@
     <string name="host_profile_failed">Impossible de le raccourcir : %1$s</string>
     <string name="host_profile_model">Modèle qui le raccourcit</string>
     <string name="host_profile_private">Conservé uniquement sur ce téléphone, chiffré. Les interventions utilisent la version courte, jamais le texte entier.</string>
+    <string name="host_session_title">Cette session</string>
+    <string name="host_session_hint">Dites à l\'animateur ce que vous faites : il intervient au début, à mi-parcours et à la fin.</string>
+    <string name="host_session_run_5k">Courir 5 km</string>
+    <string name="host_session_run_30">Course facile, 30 min</string>
+    <string name="host_session_intervals">Fractionné</string>
+    <string name="host_session_chores">Tâches ménagères, 20 min</string>
+    <string name="host_session_focus">Concentration, 50 min</string>
+    <string name="host_session_running">%1$s · %2$d sur %3$d min</string>
+    <string name="host_session_end">Terminer la session</string>
+    <string name="host_session_ending">Fin à la prochaine chanson</string>
 </resources>

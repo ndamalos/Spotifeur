@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -43,6 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.spotifeur.R
 import fr.spotifeur.host.HostKeyVault
 import fr.spotifeur.host.HostRuntime
+import fr.spotifeur.host.HostSession
+import fr.spotifeur.host.SESSION_PRESETS
 import fr.spotifeur.host.HostSettingsStore
 import fr.spotifeur.presentation.screens.hostModeName
 
@@ -87,6 +90,7 @@ internal fun HostSheet(onDismiss: () -> Unit, onOpenSettings: () -> Unit) {
                         label = { Text(hostModeName(mode.id)) })
                 }
             }
+            HostSessionSection(status.session)
             if (status.quietUntil > System.currentTimeMillis()) Text(stringResource(R.string.host_sheet_quiet_on), color = MaterialTheme.colorScheme.primary)
             FilledTonalButton(onClick = { HostRuntime.talkAfterThisSong(); onDismiss() }, Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.host_sheet_talk_next))
@@ -101,6 +105,40 @@ internal fun HostSheet(onDismiss: () -> Unit, onOpenSettings: () -> Unit) {
         }
     }
 }
+
+/** "This session": tell the host what you are doing, so it checks in at the start, halfway and at the end. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun HostSessionSection(session: HostSession?) {
+    Text(stringResource(R.string.host_session_title), style = MaterialTheme.typography.titleSmall)
+    if (session == null) {
+        Text(stringResource(R.string.host_session_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SESSION_PRESETS.forEach { preset ->
+                AssistChip(onClick = { HostRuntime.startSession(preset) }, label = { Text(sessionPresetName(preset.id)) })
+            }
+        }
+    } else {
+        val preset = SESSION_PRESETS.firstOrNull { it.goal == session.goal }
+        val minutes = session.elapsedMinutes(System.currentTimeMillis())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.host_session_running, preset?.let { sessionPresetName(it.id) } ?: session.goal, minutes, session.minutes),
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = HostRuntime::endSession, enabled = session.endedAt == 0L) {
+                Text(stringResource(if (session.endedAt == 0L) R.string.host_session_end else R.string.host_session_ending))
+            }
+        }
+    }
+}
+
+@Composable
+private fun sessionPresetName(id: String): String = stringResource(when (id) {
+    "run_5k" -> R.string.host_session_run_5k
+    "run_30" -> R.string.host_session_run_30
+    "intervals" -> R.string.host_session_intervals
+    "chores" -> R.string.host_session_chores
+    else -> R.string.host_session_focus
+})
 
 /** ON AIR over the cover while the host speaks, with "Skip host" (the song keeps playing). */
 @Composable

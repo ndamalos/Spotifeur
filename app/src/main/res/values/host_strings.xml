@@ -126,4 +126,14 @@
     <string name="host_profile_failed">Could not shorten it: %1$s</string>
     <string name="host_profile_model">Model that shortens it</string>
     <string name="host_profile_private">Kept only on this phone, encrypted. Breaks use the short version, never the whole text.</string>
+    <string name="host_session_title">This session</string>
+    <string name="host_session_hint">Tell the host what you are doing: it checks in at the start, halfway and at the end.</string>
+    <string name="host_session_run_5k">Run 5 km</string>
+    <string name="host_session_run_30">Easy run, 30 min</string>
+    <string name="host_session_intervals">Intervals</string>
+    <string name="host_session_chores">Chores, 20 min</string>
+    <string name="host_session_focus">Focus, 50 min</string>
+    <string name="host_session_running">%1$s · %2$d of %3$d min</string>
+    <string name="host_session_end">End session</string>
+    <string name="host_session_ending">Finishing at the next song</string>
 </resources>
