@@ -145,6 +145,10 @@ data class HostSettings(
     val memoryPaused: Boolean = false,
     /** Whether the 18+ and data notice was accepted. */
     val noticeAccepted: Boolean = false,
+    /** Opt-in: the host may give one headline now and then from [newsFeeds]. */
+    val newsEnabled: Boolean = false,
+    /** RSS or Atom feeds the listener chose, https only, at most [NewsRules.MAX_FEEDS]. */
+    val newsFeeds: List<String> = emptyList(),
 ) {
     fun mode(id: String = activeMode): HostMode = modes.firstOrNull { it.id == id } ?: modes.firstOrNull() ?: DEFAULT_MODES.first()
 
@@ -156,6 +160,7 @@ data class HostSettings(
         .put("profileModel", profileModel).put("activeMode", activeMode)
         .put("modes", JSONArray(modes.map { it.toJson() })).put("memoryEnabled", memoryEnabled)
         .put("memoryPaused", memoryPaused).put("noticeAccepted", noticeAccepted)
+        .put("newsEnabled", newsEnabled).put("newsFeeds", JSONArray(newsFeeds))
 
     companion object {
         /** Unknown or missing fields keep their default; modes missing from the file come back with theirs. */
@@ -185,6 +190,10 @@ data class HostSettings(
                 memoryEnabled = json.optBoolean("memoryEnabled", d.memoryEnabled),
                 memoryPaused = json.optBoolean("memoryPaused", d.memoryPaused),
                 noticeAccepted = json.optBoolean("noticeAccepted", d.noticeAccepted),
+                newsEnabled = json.optBoolean("newsEnabled", d.newsEnabled),
+                newsFeeds = json.optJSONArray("newsFeeds")?.let { array ->
+                    (0 until array.length()).mapNotNull { array.optString(it).let(NewsRules::normalizeUrl) }.distinct().take(NewsRules.MAX_FEEDS)
+                }.orEmpty(),
             )
         }
     }

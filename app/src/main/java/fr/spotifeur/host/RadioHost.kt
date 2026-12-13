@@ -48,6 +48,9 @@ internal class RadioHost(private val context: Context, private val player: Playe
     private var lastItemId: String? = null
     private var trackStartedAt = 0L
     private val intro = HostIntro(context)
+    private val news = HostNewsSource(context)
+    /** When a headline was last offered to the host, so news stays occasional. */
+    private var newsOfferedAt = 0L
     /** How the last breaks opened, so the next one opens differently. */
     private val openings = ArrayDeque<String>()
     private val random = kotlin.random.Random.Default
@@ -150,12 +153,13 @@ internal class RadioHost(private val context: Context, private val player: Playe
             val memoryText = if (remembers) withContext(Dispatchers.IO) { memorySummary(now) } else ""
             // Only the shortened profile (or its first part) goes in a break, never the whole pasted text.
             val profileText = if (remembers) profiles.profile.value.forPrompt else ""
+            val facts = facts(settings, mode, stage, now)
             val breakContext = BreakContext(ending.asHostTrack(), next?.asHostTrack(), "%02d:%02d".format(clock.hour, clock.minute),
                 HostPrompt.partOfDay(clock.hour), timing == BreakTiming.OVER_INTRO, length = length, introSeconds = introSeconds,
                 riff = introSeconds != null && introSeconds >= RIFF_MIN_INTRO_S && breakIndex % RIFF_EVERY == RIFF_EVERY - 1,
                 mentionTime = stage != null || breakIndex % 3 == 0, useProfile = breakIndex % 3 == 1,
                 session = if (session != null && stage != null) SessionRules.describe(session, stage, now) else "",
-                recentOpenings = openings.toList())
+                recentOpenings = openings.toList(), facts = facts)
             val mixing = settings.secondaryStyle == SecondaryStyle.MIX && settings.secondaryLanguage != null
             var request = LiveRequest(settings.model, mode.voice, language.takeUnless { mixing },
                 HostPrompt.systemInstruction(settings, mode, language, memoryText, profileText), HostPrompt.userTurn(breakContext))
@@ -184,6 +188,20 @@ internal class RadioHost(private val context: Context, private val player: Playe
         } finally {
             HostRuntime.update { it.copy(preparing = false) }
         }
+    }
+
+    /**
+     * The opt-in facts for this break: now and then one headline from the listener's feeds, in the
+     * modes that allow it, never with a session check-in.
+     */
+    private suspend fun facts(settings: HostSettings, mode: HostMode, stage: SessionRules.Stage?, now: Long): List<String> {
+        if (!settings.newsEnabled || settings.newsFeeds.isEmpty() || stage != null || !NewsRules.allowed(mode.id)) return emptyList()
+        if (!NewsRules.due(newsOfferedAt, now)) return emptyList()
+        val line = runCatching { news.nextFact(settings.newsFeeds, now) }.getOrNull()
+        note("news ${if (line != null) "offered" else "unavailable"}")
+        line ?: return emptyList()
+        newsOfferedAt = now
+        return listOf(line)
     }
 
     private fun clipMs(pcm: ByteArray): Long = pcm.size / 2L * 1000 / GeminiLive.SAMPLE_RATE

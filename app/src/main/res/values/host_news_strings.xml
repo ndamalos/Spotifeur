@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="host_news_section">News</string>
+    <string name="host_news_title">Headlines from your feeds</string>
+    <string name="host_news_subtitle">About every half hour the host may pass on one headline, in its own words, without links. Not in Gym, Running or Study.</string>
+    <string name="host_news_none">No feeds yet. Add the address of an RSS or Atom feed.</string>
+    <string name="host_news_field">Feed address (https)</string>
+    <string name="host_news_add">Add</string>
+    <string name="host_news_checking">Checking…</string>
+    <string name="host_news_added">Added: %1$s</string>
+    <string name="host_news_invalid">Not a readable https RSS or Atom feed</string>
+    <string name="host_news_full">At most %1$d feeds</string>
+    <string name="host_news_remove">Remove</string>
+    <string name="host_news_privacy">The app fetches the feeds itself. Gemini only gets one cleaned-up headline and the feed\'s name, never a link.</string>
+</resources>
