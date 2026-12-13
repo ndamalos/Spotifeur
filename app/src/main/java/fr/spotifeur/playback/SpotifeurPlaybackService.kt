@@ -20,6 +20,9 @@ import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.HttpMediaDrmCallback
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.CommandButton
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -36,6 +39,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
     private var preloader: QueuePreloader? = null
     private var recovery: PlaybackRecovery? = null
     private var normalizingSink: NormalizingAudioSink? = null
+    private var radioHost: fr.spotifeur.host.RadioHost? = null
     private val effectsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate + kotlinx.coroutines.SupervisorJob())
     override fun onCreate() {
         super.onCreate()
@@ -107,14 +111,29 @@ class SpotifeurPlaybackService : MediaSessionService() {
             SettingsStore.get(this@SpotifeurPlaybackService).settings.map { it.audioNormalization }.distinctUntilChanged()
                 .collect { updateNormalization(player) }
         }
+        radioHost = fr.spotifeur.host.RadioHost(this, player, effectsScope).also { it.start() }
         val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         mediaSession = MediaSession.Builder(this, player).setSessionActivity(intent)
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-                    if (controller.packageName == packageName || controller.isTrusted) super.onConnect(session, controller)
+                    if (controller.packageName == packageName || controller.isTrusted) MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SKIP_HOST).build()).build()
                     else MediaSession.ConnectionResult.reject()
+                override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: android.os.Bundle):
+                    com.google.common.util.concurrent.ListenableFuture<SessionResult> {
+                    if (customCommand.customAction == SKIP_HOST.customAction) fr.spotifeur.host.HostRuntime.skipBreak()
+                    return com.google.common.util.concurrent.Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
             }).build()
+        // "Skip host" sits in the notification's overflow while the host speaks; it never skips the song.
+        effectsScope.launch {
+            fr.spotifeur.host.HostRuntime.status.map { it.onAir }.distinctUntilChanged().collect { onAir ->
+                mediaSession?.setMediaButtonPreferences(if (!onAir) emptyList() else listOf(
+                    CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD).setSessionCommand(SKIP_HOST)
+                        .setDisplayName(getString(fr.spotifeur.R.string.host_skip)).setSlots(CommandButton.SLOT_OVERFLOW).build()))
+            }
+        }
     }
     private fun updateNormalization(player: androidx.media3.common.Player) {
         val sink = normalizingSink ?: return
@@ -132,6 +151,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
         if (!keepPlaying || mediaSession?.player?.playWhenReady != true) stopSelf()
     }
     override fun onDestroy() {
+        radioHost?.close(); radioHost = null
         behavior?.close(); behavior = null
         preloader?.close(); preloader = null
         recovery?.close(); recovery = null
@@ -156,6 +176,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
             return YouTubeChain(recent, kept)
         }
         private const val NEXT_TRACK_PRELOAD_US = 30_000_000L
+        private val SKIP_HOST = SessionCommand("fr.spotifeur.SKIP_HOST", android.os.Bundle.EMPTY)
         /** Instrumented tests only. */
         @Volatile internal var currentNativeAudio: NativeAudioProvider? = null
     }
