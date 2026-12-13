@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="host_weather_section">Weather and place</string>
+    <string name="host_weather_title">Weather where you are</string>
+    <string name="host_weather_subtitle">Now and then the host mentions your town and the weather, like \"nice day for a run\". Not in Gym or Study.</string>
+    <string name="host_weather_place">Place: %1$s</string>
+    <string name="host_weather_place_device">Place: %1$s (from your approximate location)</string>
+    <string name="host_weather_place_unnamed">your area</string>
+    <string name="host_weather_no_place">No place yet. Use your location or type a town.</string>
+    <string name="host_weather_locate">Use my location</string>
+    <string name="host_weather_locating">Finding you…</string>
+    <string name="host_weather_locate_failed">No location right now. Check that location is on, or type a town.</string>
+    <string name="host_weather_denied">Location not allowed. You can type a town instead.</string>
+    <string name="host_weather_city">Or type a town</string>
+    <string name="host_weather_city_set">Set</string>
+    <string name="host_weather_city_not_found">Town not found</string>
+    <string name="host_weather_forget">Forget place</string>
+    <string name="host_weather_privacy">Only approximate location is used, while the app is open. Coordinates rounded to about 10 km go to Open-Meteo; Gemini only gets the town name and the weather in words.</string>
+    <string name="host_weather_credit">Weather data by Open-Meteo.com (CC BY 4.0)</string>
+</resources>

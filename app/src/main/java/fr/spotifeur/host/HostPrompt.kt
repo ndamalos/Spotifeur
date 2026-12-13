@@ -26,6 +26,8 @@ data class BreakContext(
     val session: String = "",
     /** How the last breaks opened, so this one does not repeat them. */
     val recentOpenings: List<String> = emptyList(),
+    /** Clean, app-written facts (the weather where the listener is); the host may use one. */
+    val facts: List<String> = emptyList(),
 )
 
 /**
@@ -92,6 +94,12 @@ object HostPrompt {
             } else append("Up next: ${describe(it)}. ")
         }
         if (context.session.isNotBlank()) append(context.session.trim()).append(' ')
+        if (context.facts.isNotEmpty()) {
+            append("Facts you may use as your one point, only if it fits the moment and the mode: ")
+            append(context.facts.joinToString(" | ") { it.trim() }).append(' ')
+            append("Say numbers as words a presenter would say, never symbols or units like \"°C\". Do not read it like a forecast: react to it, ")
+            append("tie it to what the listener is doing (a run, the drive, the dishes) or to the song. ")
+        }
         if (context.riff && context.overIntro) append("This time, open by scatting the song's riff or hook for a second or two, like an FM DJ (\"da-da-DUN\"), then talk. ")
         if (!context.useProfile) append("Do not use the listener's personal details in this break. ")
         if (!context.mentionTime) append("Do not mention the time. ")
