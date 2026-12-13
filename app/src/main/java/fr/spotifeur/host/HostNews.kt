@@ -171,13 +171,38 @@ object NewsRules {
             val item = feed.headlines
                 .filter { it.publishedAt == 0L || now - it.publishedAt in -3_600_000L..MAX_AGE_MS }
                 .sortedByDescending { it.publishedAt }
-                .firstNotNullOfOrNull { raw -> NewsSanitizer.clean(raw.title)?.takeIf { key(it) !in offered } }
+                .firstNotNullOfOrNull { raw -> NewsSanitizer.clean(raw.title)?.takeIf { key(it) !in offered && !heavy(it) } }
             if (item != null) return NewsItem(source, item)
         }
         return null
     }
 
     fun key(line: String): String = line.lowercase().filter(Char::isLetterOrDigit).take(60)
+
+    /**
+     * Headlines about death, war, crime or disasters are never offered: the host is told to leave
+     * heavy news out anyway, so offering them only wastes the slot. English, French and Greek.
+     * A word ending in `*` matches as a prefix; the others match whole words only.
+     */
+    private val heavyWords = listOf(
+        "dead", "death*", "dies", "died", "dying", "kill*", "murder*", "shot", "shooting*", "stabb*", "war", "wars",
+        "attack*", "bomb*", "explosion*", "blast", "missile*", "terror*", "hostage*", "massacre*", "genocide", "rape*",
+        "abuse*", "assault*", "crash*", "earthquake*", "flood*", "wildfire*", "hurricane*", "disaster*", "victim*",
+        "injur*", "wounded", "suicide*", "funeral*", "tragedy", "tragic", "famine", "refugee*", "displaced", "casualt*",
+        "fatal*", "death toll", "arrest*", "jail*", "prison*", "sentenced", "convicted", "accused", "invasion", "troops",
+        "airstrike*", "shelling", "slain", "gunman", "gunmen", "manhunt", "mourn*", "grief", "grieving", "condolence*",
+        "mort", "morts", "morte", "meurt", "tué", "tués", "tuée", "guerre*", "attentat*", "attaque*", "meurtr*",
+        "victime*", "blessé*", "séisme*", "inondation*", "incendie*", "otage*", "drame", "décès", "procès", "condamn*",
+        "νεκρ*", "θάνατ*", "πέθαν*", "σκοτώ*", "σκοτω*", "πόλεμ*", "επίθεσ*", "έκρηξ*", "δολοφον*", "θύμα", "θύματα",
+        "τραυματ*", "σεισμ*", "πλημμύρ*", "πυρκαγι*", "τραγωδ*", "σύλληψ*", "καταδικ*",
+    )
+    private val heavyPattern = Regex(
+        "(?iu)(?<![\\p{L}])(?:" + heavyWords.joinToString("|") {
+            if (it.endsWith("*")) Regex.escape(it.dropLast(1)) else Regex.escape(it) + "(?![\\p{L}])"
+        } + ")"
+    )
+
+    fun heavy(line: String): Boolean = heavyPattern.containsMatchIn(line)
 }
 
 /** Fetches the user's feeds (cached an hour) and hands out one clean headline at a time. */

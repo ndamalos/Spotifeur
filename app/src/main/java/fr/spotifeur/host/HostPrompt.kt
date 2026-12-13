@@ -104,7 +104,8 @@ object HostPrompt {
             append("tie it to what the listener is doing (a run, the drive, the dishes) or to the song. ")
         }
         if (context.facts.any { it.startsWith(NEWS_PREFIX) }) {
-            append("For a headline: say where it is from in words, keep to what it says, add no details, numbers or causes of your own, ")
+            append("The listener asked for headlines, so make the headline this break's one point: pass it on in one short sentence in the break's language, ")
+            append("then lead into the song. Say where it is from in words, keep to what it says, add no details, numbers or causes of your own, ")
             append("no opinion on politics, crime, disasters or deaths, and no jokes about them; if it is sad or heavy, leave it out. ")
         }
         if (context.riff && context.overIntro) append("This time, open by scatting the song's riff or hook for a second or two, like an FM DJ (\"da-da-DUN\"), then talk. ")

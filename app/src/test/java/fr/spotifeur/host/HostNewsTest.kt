@@ -113,4 +113,25 @@ class HostNewsTest {
         assertFalse("add no details" in HostPrompt.userTurn(base.copy(facts = listOf("Weather now: 9 degrees"))))
         assertNotNull(turn)
     }
+
+    @Test fun heavyHeadlinesAreNeverOffered() {
+        listOf(
+            "Serbia explosion death toll rises to 14 as thousands still displaced",
+            "Journey drummer Deen Castronovo dies aged 62",
+            "Trois morts dans un incendie à Lyon",
+            "Σεισμός 5,2 Ρίχτερ στην Κρήτη",
+            "Police arrest two men after shooting",
+            "Family of slain chef calls for unity as rallies honour him",
+        ).forEach { assertTrue(it, NewsRules.heavy(it)) }
+        listOf(
+            "Warm weekend ahead as spring arrives early",
+            "Striker signs a new deal with Olympiacos",
+            "Mortgage rates fall for the third month",
+            "Tuesday's tech fair shows foldable phones",
+            "Νέα γραμμή τραμ ανοίγει στη Θεσσαλονίκη",
+            "Le festival de Cannes dévoile son affiche",
+        ).forEach { assertFalse(it, NewsRules.heavy(it)) }
+        val feed = ParsedFeed("Daily", listOf(RawHeadline("Two killed in a crash on the highway", 2_000L), RawHeadline("Library opens late on Fridays", 1_000L)))
+        assertEquals("Library opens late on Fridays", NewsRules.pick(listOf("https://d.example/rss" to feed), emptySet(), 3_000L, 0)?.line)
+    }
 }
