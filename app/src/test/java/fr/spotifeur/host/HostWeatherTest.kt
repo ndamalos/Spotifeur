@@ -100,6 +100,9 @@ class HostWeatherTest {
         assertFalse(HostSettings().weatherEnabled)
         assertFalse(HostSettings.fromJson(JSONObject()).weatherEnabled)
         assertTrue(HostSettings.fromJson(HostSettings(weatherEnabled = true).toJson()).weatherEnabled)
+        // Location is a second opt-in, off by default: the typed town is used until it is turned on.
+        assertFalse(HostSettings(weatherEnabled = true).weatherUseLocation)
+        assertTrue(HostSettings.fromJson(HostSettings(weatherUseLocation = true).toJson()).weatherUseLocation)
         assertNotNull(HostPlace.rounded(37.98376).takeIf { it == 38.0 })
     }
 }

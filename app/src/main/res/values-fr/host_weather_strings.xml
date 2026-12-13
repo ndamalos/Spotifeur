@@ -3,18 +3,19 @@
     <string name="host_weather_section">Météo et lieu</string>
     <string name="host_weather_title">La météo chez vous</string>
     <string name="host_weather_subtitle">De temps en temps, l\'animateur parle de votre ville et de la météo, comme « beau temps pour courir ». Pas en Salle de sport ni en Études.</string>
-    <string name="host_weather_place">Lieu : %1$s</string>
-    <string name="host_weather_place_device">Lieu : %1$s (d\'après votre position approximative)</string>
+    <string name="host_weather_place">Ville : %1$s</string>
+    <string name="host_weather_place_device">Actuellement : %1$s, d\'après votre position approximative</string>
     <string name="host_weather_place_unnamed">votre secteur</string>
-    <string name="host_weather_no_place">Pas encore de lieu. Utilisez votre position ou saisissez une ville.</string>
+    <string name="host_weather_no_place">Pas encore de ville. Saisissez-en une ci-dessous.</string>
     <string name="host_weather_locate">Utiliser ma position</string>
     <string name="host_weather_locating">Recherche…</string>
     <string name="host_weather_locate_failed">Pas de position pour l\'instant. Vérifiez que la localisation est activée, ou saisissez une ville.</string>
     <string name="host_weather_denied">Position non autorisée. Vous pouvez saisir une ville.</string>
-    <string name="host_weather_city">Ou saisissez une ville</string>
+    <string name="host_weather_city">Votre ville</string>
     <string name="host_weather_city_set">Valider</string>
     <string name="host_weather_city_not_found">Ville introuvable</string>
     <string name="host_weather_forget">Oublier le lieu</string>
     <string name="host_weather_privacy">Seule la position approximative est utilisée, quand l\'app est ouverte. Des coordonnées arrondies à environ 10 km vont à Open-Meteo ; Gemini ne reçoit que le nom de la ville et la météo en mots.</string>
     <string name="host_weather_credit">Données météo : Open-Meteo.com (CC BY 4.0)</string>
+    <string name="host_weather_locate_subtitle">Utilise votre position approximative à la place de la ville. Android demande l\'autorisation quand vous l\'activez.</string>
 </resources>

@@ -147,6 +147,8 @@ data class HostSettings(
     val noticeAccepted: Boolean = false,
     /** Opt-in: the host may mention the weather where the listener is (Open-Meteo, a town name, never coordinates). */
     val weatherEnabled: Boolean = false,
+    /** Opt-in on top of [weatherEnabled]: the place comes from the phone's approximate location instead of the typed town. */
+    val weatherUseLocation: Boolean = false,
 ) {
     fun mode(id: String = activeMode): HostMode = modes.firstOrNull { it.id == id } ?: modes.firstOrNull() ?: DEFAULT_MODES.first()
 
@@ -158,6 +160,7 @@ data class HostSettings(
         .put("profileModel", profileModel).put("activeMode", activeMode)
         .put("modes", JSONArray(modes.map { it.toJson() })).put("memoryEnabled", memoryEnabled)
         .put("memoryPaused", memoryPaused).put("noticeAccepted", noticeAccepted).put("weatherEnabled", weatherEnabled)
+        .put("weatherUseLocation", weatherUseLocation)
 
     companion object {
         /** Unknown or missing fields keep their default; modes missing from the file come back with theirs. */
@@ -188,6 +191,7 @@ data class HostSettings(
                 memoryPaused = json.optBoolean("memoryPaused", d.memoryPaused),
                 noticeAccepted = json.optBoolean("noticeAccepted", d.noticeAccepted),
                 weatherEnabled = json.optBoolean("weatherEnabled", d.weatherEnabled),
+                weatherUseLocation = json.optBoolean("weatherUseLocation", d.weatherUseLocation),
             )
         }
     }

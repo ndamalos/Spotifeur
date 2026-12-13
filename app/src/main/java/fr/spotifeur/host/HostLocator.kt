@@ -41,13 +41,12 @@ object HostLocator {
         }
     }
 
-    /** Called when the app comes to the front: a device place older than a few hours is taken again. */
+    /** Called when the app comes to the front: with "Use my location" on, a place older than a few hours is taken again. */
     suspend fun refreshIfStale(context: Context) {
         val settings = HostSettingsStore.get(context).settings.value
-        if (!settings.enabled || !settings.weatherEnabled || !hasPermission(context)) return
-        val store = HostPlaceStore.get(context)
-        val place = store.place()
-        if (place != null && (!store.fromDevice() || System.currentTimeMillis() - place.savedAt < HostPlaceStore.PLACE_TTL_MS)) return
+        if (!settings.enabled || !settings.weatherEnabled || !settings.weatherUseLocation || !hasPermission(context)) return
+        val place = HostPlaceStore.get(context).device()
+        if (place != null && System.currentTimeMillis() - place.savedAt < HostPlaceStore.PLACE_TTL_MS) return
         runCatching { locate(context) }
     }
 

@@ -195,7 +195,7 @@ internal class RadioHost(private val context: Context, private val player: Playe
         if (!settings.weatherEnabled || !HostFeeds.weatherAllowed(mode.id)) return emptyList()
         val runStarting = stage == SessionRules.Stage.START && session?.kind == SessionKind.RUN
         if (!HostFeeds.weatherDue(weatherOfferedAt, now, runStarting)) return emptyList()
-        val line = runCatching { weather.line(now) }.getOrNull()
+        val line = runCatching { weather.line(settings.weatherUseLocation, now) }.getOrNull()
         note("weather ${if (line != null) "offered" else "unavailable"}")
         line ?: return emptyList()
         weatherOfferedAt = now

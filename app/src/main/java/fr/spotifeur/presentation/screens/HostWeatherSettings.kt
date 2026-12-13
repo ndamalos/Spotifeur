@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,7 +41,10 @@ import fr.spotifeur.host.HostSettingsStore
 import fr.spotifeur.host.HostWeatherSource
 import kotlinx.coroutines.launch
 
-/** The opt-in weather: a switch, the place (approximate location or a typed town) and the Open-Meteo credit. */
+/**
+ * The opt-in weather: a switch, then the town the listener types, then a "Use my location" switch.
+ * Android's location prompt only appears when that second switch is turned on.
+ */
 @Composable
 internal fun HostWeatherSection(settings: HostSettings) {
     val context = LocalContext.current
@@ -49,8 +52,8 @@ internal fun HostWeatherSection(settings: HostSettings) {
     val places = HostPlaceStore.get(context)
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
-    var place by remember { mutableStateOf(places.place()) }
-    var fromDevice by remember { mutableStateOf(places.fromDevice()) }
+    var typed by remember { mutableStateOf(places.typed()) }
+    var device by remember { mutableStateOf(places.device()) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var city by remember { mutableStateOf("") }
@@ -63,40 +66,30 @@ internal fun HostWeatherSection(settings: HostSettings) {
         busy = true; message = null
         scope.launch {
             val found = runCatching { HostLocator.locate(context) }.getOrNull()
-            if (found == null) message = failed else { place = places.place(); fromDevice = true }
+            if (found == null) message = failed else device = places.device()
             busy = false
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) locate() else message = denied
+        if (granted) locate() else {
+            store.update { it.copy(weatherUseLocation = false) }
+            message = denied
+        }
     }
-    fun locateAsking() = if (HostLocator.hasPermission(context)) locate() else permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
 
     SettingsSection(stringResource(R.string.host_weather_section), icon = {}) {
         SwitchSettingItem(stringResource(R.string.host_weather_title), stringResource(R.string.host_weather_subtitle),
-            settings.weatherEnabled, { on ->
-                store.update { it.copy(weatherEnabled = on) }
-                // Asked in context, only when turned on and nothing is set yet.
-                if (on && place == null) locateAsking()
-            },
+            settings.weatherEnabled, { on -> store.update { it.copy(weatherEnabled = on) } },
             leadingIcon = { Icon(Icons.Rounded.WbSunny, null, tint = MaterialTheme.colorScheme.secondary) })
         if (settings.weatherEnabled) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Place, null, tint = MaterialTheme.colorScheme.secondary)
-                        val name = place?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.host_weather_place_unnamed)
-                        Text(when {
-                            place == null -> stringResource(R.string.host_weather_no_place)
-                            fromDevice -> stringResource(R.string.host_weather_place_device, name)
-                            else -> stringResource(R.string.host_weather_place, name)
-                        }, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(enabled = !busy, onClick = { locateAsking() }) {
-                            Text(stringResource(if (busy) R.string.host_weather_locating else R.string.host_weather_locate))
-                        }
-                        if (place != null) TextButton(onClick = { places.clear(); place = null; fromDevice = false }) {
+                        Text(typed?.let { stringResource(R.string.host_weather_place, it.name.ifBlank { "?" }) }
+                            ?: stringResource(R.string.host_weather_no_place), Modifier.weight(1f).padding(start = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium)
+                        if (typed != null) TextButton(onClick = { places.forget(fromDevice = false); typed = null }) {
                             Text(stringResource(R.string.host_weather_forget))
                         }
                     }
@@ -109,18 +102,34 @@ internal fun HostWeatherSection(settings: HostSettings) {
                                 val found = HostWeatherSource.search(city, language)
                                 if (found == null) message = notFound else {
                                     places.save(found, fromDevice = false)
-                                    place = places.place(); fromDevice = false; city = ""
+                                    typed = places.typed(); city = ""
                                 }
                                 busy = false
                             }
                         }) { Text(stringResource(R.string.host_weather_city_set)) }
                     }
-                    message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-                    Text(stringResource(R.string.host_weather_privacy), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { uri.openUri("https://open-meteo.com/") }) { Text(stringResource(R.string.host_weather_credit)) }
                 }
             }
+            SwitchSettingItem(stringResource(R.string.host_weather_locate),
+                when {
+                    busy && settings.weatherUseLocation -> stringResource(R.string.host_weather_locating)
+                    settings.weatherUseLocation && device != null ->
+                        stringResource(R.string.host_weather_place_device, device!!.name.ifBlank { stringResource(R.string.host_weather_place_unnamed) })
+                    else -> stringResource(R.string.host_weather_locate_subtitle)
+                },
+                settings.weatherUseLocation, { on ->
+                    store.update { it.copy(weatherUseLocation = on) }
+                    message = null
+                    // Android's prompt appears here, and only here.
+                    if (on) { if (HostLocator.hasPermission(context)) locate() else permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+                    else { places.forget(fromDevice = true); device = null }
+                },
+                leadingIcon = { Icon(Icons.Rounded.MyLocation, null, tint = MaterialTheme.colorScheme.secondary) })
+            message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 8.dp)) }
+            Text(stringResource(R.string.host_weather_privacy), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
+            TextButton(onClick = { uri.openUri("https://open-meteo.com/") }) { Text(stringResource(R.string.host_weather_credit)) }
         }
     }
 }

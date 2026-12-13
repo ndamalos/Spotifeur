@@ -187,47 +187,59 @@ object HostFeeds {
 }
 
 /**
- * The place and the last weather, kept on the device. The place is set by the screens (a location
- * fix while the app is visible, or a typed city); the playback service only reads it and asks
- * Open-Meteo, so it never needs location in the background.
+ * The places and the last weather, kept on the device: the town the listener typed, and the place
+ * from the phone's approximate location when "Use my location" is on. The screens set them; the
+ * playback service only reads them and asks Open-Meteo, so it never needs location in the background.
  */
 class HostPlaceStore private constructor(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("radio_host_place", Context.MODE_PRIVATE)
 
-    fun place(): HostPlace? {
-        val name = preferences.getString(NAME, null) ?: return null
-        if (!preferences.contains(LAT)) return null
-        return HostPlace(name, preferences.getFloat(LAT, 0f).toDouble(), preferences.getFloat(LON, 0f).toDouble(), preferences.getLong(AT, 0))
+    /** The town the listener typed. */
+    fun typed(): HostPlace? = read(TYPED)
+
+    /** The place from the phone's location. */
+    fun device(): HostPlace? = read(DEVICE)
+
+    /** The place the weather is for: the phone's location when it is used and known, else the typed town. */
+    fun current(useLocation: Boolean): HostPlace? = (if (useLocation) device() else null) ?: typed()
+
+    private fun read(slot: String): HostPlace? {
+        val name = preferences.getString("$slot.name", null) ?: return null
+        return HostPlace(name, preferences.getFloat("$slot.lat", 0f).toDouble(), preferences.getFloat("$slot.lon", 0f).toDouble(),
+            preferences.getLong("$slot.at", 0))
     }
 
-    /** Stores [place] rounded; a new place drops the cached weather. */
+    /** Stores [place] rounded, as the typed town or as the device place. */
     fun save(place: HostPlace, fromDevice: Boolean) = preferences.edit {
-        putString(NAME, WeatherFacts.clean(place.name))
-        putFloat(LAT, HostPlace.rounded(place.latitude).toFloat())
-        putFloat(LON, HostPlace.rounded(place.longitude).toFloat())
-        putLong(AT, place.savedAt)
-        putBoolean(FROM_DEVICE, fromDevice)
-        remove(WEATHER); remove(WEATHER_AT)
+        val slot = if (fromDevice) DEVICE else TYPED
+        putString("$slot.name", WeatherFacts.clean(place.name))
+        putFloat("$slot.lat", HostPlace.rounded(place.latitude).toFloat())
+        putFloat("$slot.lon", HostPlace.rounded(place.longitude).toFloat())
+        putLong("$slot.at", place.savedAt)
     }
 
-    /** Whether the place came from the phone's location (refreshed now and then) rather than typed. */
-    fun fromDevice(): Boolean = preferences.getBoolean(FROM_DEVICE, false)
+    fun forget(fromDevice: Boolean) = preferences.edit {
+        val slot = if (fromDevice) DEVICE else TYPED
+        listOf("name", "lat", "lon", "at").forEach { remove("$slot.$it") }
+    }
 
-    fun clear() = preferences.edit { clear() }
+    /** The cached forecast, only when it is recent and for the same rounded point. */
+    internal fun cachedWeather(place: HostPlace, now: Long): String? =
+        preferences.getString(WEATHER, null)?.takeIf {
+            now - preferences.getLong(WEATHER_AT, 0) < WEATHER_TTL_MS && preferences.getString(WEATHER_FOR, null) == key(place)
+        }
 
-    internal fun cachedWeather(now: Long): String? =
-        preferences.getString(WEATHER, null)?.takeIf { now - preferences.getLong(WEATHER_AT, 0) < WEATHER_TTL_MS }
+    internal fun cacheWeather(place: HostPlace, body: String, now: Long) =
+        preferences.edit { putString(WEATHER, body); putLong(WEATHER_AT, now); putString(WEATHER_FOR, key(place)) }
 
-    internal fun cacheWeather(body: String, now: Long) = preferences.edit { putString(WEATHER, body); putLong(WEATHER_AT, now) }
+    private fun key(place: HostPlace) = "${HostPlace.rounded(place.latitude)},${HostPlace.rounded(place.longitude)}"
 
     companion object {
-        private const val NAME = "name"
-        private const val LAT = "lat"
-        private const val LON = "lon"
-        private const val AT = "at"
-        private const val FROM_DEVICE = "device"
+        private const val TYPED = "typed"
+        private const val DEVICE = "device"
         private const val WEATHER = "weather"
         private const val WEATHER_AT = "weather_at"
+        private const val WEATHER_FOR = "weather_for"
         /** Open-Meteo updates every 15 minutes; once every 45 is plenty and keeps far under its limits. */
         const val WEATHER_TTL_MS = 45 * 60_000L
         /** A device location older than this is refreshed the next time the app is visible. */
@@ -244,12 +256,12 @@ class HostPlaceStore private constructor(context: Context) {
 internal class HostWeatherSource(context: Context) {
     private val places = HostPlaceStore.get(context)
 
-    /** The weather line for the stored place, or null (no place, offline, slow answer). */
-    suspend fun line(now: Long = System.currentTimeMillis()): String? = withContext(Dispatchers.IO) {
-        val place = places.place() ?: return@withContext null
+    /** The weather line for the current place, or null (no place, offline, slow answer). */
+    suspend fun line(useLocation: Boolean, now: Long = System.currentTimeMillis()): String? = withContext(Dispatchers.IO) {
+        val place = places.current(useLocation) ?: return@withContext null
         val fahrenheit = usesFahrenheit()
-        val body = places.cachedWeather(now) ?: withTimeoutOrNull(TIMEOUT_MS) { fetch(OpenMeteo.forecastUrl(place.latitude, place.longitude, fahrenheit)) }
-            ?.also { places.cacheWeather(it, now) } ?: return@withContext null
+        val body = places.cachedWeather(place, now) ?: withTimeoutOrNull(TIMEOUT_MS) { fetch(OpenMeteo.forecastUrl(place.latitude, place.longitude, fahrenheit)) }
+            ?.also { places.cacheWeather(place, it, now) } ?: return@withContext null
         OpenMeteo.parseForecast(body, fahrenheit)?.let { WeatherFacts.line(place.name, it) }
     }
 
