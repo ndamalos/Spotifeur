@@ -35,7 +35,9 @@ object HostLocator {
     suspend fun locate(context: Context): HostPlace? {
         if (!hasPermission(context)) return null
         val fix = withTimeoutOrNull(FIX_TIMEOUT_MS) { currentFix(context) } ?: lastKnown(context) ?: return null
-        val name = withTimeoutOrNull(GEOCODE_TIMEOUT_MS) { townName(context, fix.latitude, fix.longitude) }.orEmpty()
+        // The system geocoder first; phones without one (or when it fails) ask BigDataCloud's free client endpoint.
+        val name = withTimeoutOrNull(GEOCODE_TIMEOUT_MS) { townName(context, fix.latitude, fix.longitude) }
+            ?: HostWeatherSource.reverse(fix.latitude, fix.longitude).orEmpty()
         return HostPlace(name, fix.latitude, fix.longitude, System.currentTimeMillis()).also {
             HostPlaceStore.get(context).save(it, fromDevice = true)
         }

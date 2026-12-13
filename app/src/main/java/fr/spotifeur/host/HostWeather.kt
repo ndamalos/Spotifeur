@@ -71,6 +71,23 @@ object OpenMeteo {
         .addQueryParameter("format", "json")
         .build()
 
+    /**
+     * BigDataCloud's free reverse geocoding for client apps (no key), asked about the rounded point:
+     * used only when the phone has no working system geocoder.
+     */
+    fun reverseUrl(latitude: Double, longitude: Double, language: String): HttpUrl =
+        "https://api.bigdatacloud.net/data/reverse-geocode-client".toHttpUrl().newBuilder()
+            .addQueryParameter("latitude", HostPlace.rounded(latitude).toString())
+            .addQueryParameter("longitude", HostPlace.rounded(longitude).toString())
+            .addQueryParameter("localityLanguage", language)
+            .build()
+
+    /** The town of a reverse lookup: the city, else the locality; null when neither is given. */
+    fun parseReverse(body: String): String? = try {
+        val json = JSONObject(body)
+        listOf("city", "locality").map { json.optString(it) }.firstOrNull { it.isNotBlank() }?.let(WeatherFacts::clean)?.takeIf { it.isNotBlank() }
+    } catch (_: JSONException) { null }
+
     /** Null when the answer lacks the current conditions. */
     fun parseForecast(body: String, fahrenheit: Boolean): WeatherNow? = try {
         val json = JSONObject(body)
@@ -279,6 +296,12 @@ internal class HostWeatherSource(context: Context) {
                 if (response.isSuccessful) response.body?.string() else null
             }
         } catch (_: IOException) { null }
+
+        /** The town near a point, from BigDataCloud; null on any failure. */
+        suspend fun reverse(latitude: Double, longitude: Double): String? = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(TIMEOUT_MS) { fetch(OpenMeteo.reverseUrl(latitude, longitude, Locale.getDefault().language.ifBlank { "en" })) }
+                ?.let(OpenMeteo::parseReverse)
+        }
 
         /** Looks up a typed city with Open-Meteo's geocoding; null when nothing matches or offline. */
         suspend fun search(name: String, language: String): HostPlace? = withContext(Dispatchers.IO) {

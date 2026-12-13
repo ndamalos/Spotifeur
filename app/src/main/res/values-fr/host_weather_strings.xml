@@ -15,7 +15,7 @@
     <string name="host_weather_city_set">Valider</string>
     <string name="host_weather_city_not_found">Ville introuvable</string>
     <string name="host_weather_forget">Oublier le lieu</string>
-    <string name="host_weather_privacy">Seule la position approximative est utilisée, quand l\'app est ouverte. Des coordonnées arrondies à environ 10 km vont à Open-Meteo ; Gemini ne reçoit que le nom de la ville et la météo en mots.</string>
+    <string name="host_weather_privacy">Seule la position approximative est utilisée, quand l\'app est ouverte. Des coordonnées arrondies à environ 10 km vont à Open-Meteo (et à BigDataCloud pour le nom de la ville si le téléphone ne le trouve pas) ; Gemini ne reçoit que le nom de la ville et la météo en mots.</string>
     <string name="host_weather_credit">Données météo : Open-Meteo.com (CC BY 4.0)</string>
     <string name="host_weather_locate_subtitle">Utilise votre position approximative à la place de la ville. Android demande l\'autorisation quand vous l\'activez.</string>
 </resources>

@@ -47,6 +47,15 @@ class HostWeatherTest {
         assertEquals("Athens", OpenMeteo.searchUrl("  Athens ", "el").queryParameter("name"))
     }
 
+    @Test fun reverseLookupSendsTheRoundedPointAndReadsTheCity() {
+        val url = OpenMeteo.reverseUrl(37.98376, 23.72784, "en")
+        assertEquals("38.0", url.queryParameter("latitude"))
+        assertEquals("23.7", url.queryParameter("longitude"))
+        assertEquals("Athens", OpenMeteo.parseReverse("""{"city":"Athens","locality":"4th District of Peristeri","countryName":"Greece"}"""))
+        assertEquals("Kifisia", OpenMeteo.parseReverse("""{"city":"","locality":"Kifisia"}"""))
+        assertNull(OpenMeteo.parseReverse("""{"city":""}"""))
+    }
+
     @Test fun aMildDryDayIsANiceDayForARun() {
         assertEquals(Outdoors.PLEASANT, WeatherFacts.outdoors(weather()))
         val line = WeatherFacts.line("Athens", weather())

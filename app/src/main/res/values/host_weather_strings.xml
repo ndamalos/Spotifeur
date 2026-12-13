@@ -15,7 +15,7 @@
     <string name="host_weather_city_set">Set</string>
     <string name="host_weather_city_not_found">Town not found</string>
     <string name="host_weather_forget">Forget place</string>
-    <string name="host_weather_privacy">Only approximate location is used, while the app is open. Coordinates rounded to about 10 km go to Open-Meteo; Gemini only gets the town name and the weather in words.</string>
+    <string name="host_weather_privacy">Only approximate location is used, while the app is open. Coordinates rounded to about 10 km go to Open-Meteo (and to BigDataCloud for the town name when the phone cannot find it); Gemini only gets the town name and the weather in words.</string>
     <string name="host_weather_credit">Weather data by Open-Meteo.com (CC BY 4.0)</string>
     <string name="host_weather_locate_subtitle">Uses your approximate location instead of the town while on. Android asks for permission when you turn this on.</string>
 </resources>
