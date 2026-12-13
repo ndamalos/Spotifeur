@@ -224,6 +224,7 @@ fun FullPlayerContent(
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showOutputSheet by remember { mutableStateOf(false) }
+    var showHostSheet by remember { mutableStateOf(false) }
     var showFetchLyricsDialog by remember { mutableStateOf(false) }
     var saveLyricsLauncherContent by remember { mutableStateOf<String?>(null) }
     val lyricsSearchUiState by playerViewModel.lyricsSearchUiState.collectAsStateWithLifecycle()
@@ -621,7 +622,8 @@ fun FullPlayerContent(
                         titleContentColor = LocalMaterialTheme.current.onPrimaryContainer,
                     ),
                     title = {
-                        Text(
+                        // With the host pill, the bar has no room left for the title.
+                        if (!hostVisible()) Text(
                             modifier = Modifier.padding(start = 18.dp),
                             text = stringResource(R.string.player_now_playing),
                             maxLines = 1,
@@ -663,6 +665,7 @@ fun FullPlayerContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (hostVisible()) HostPill(playerOnAccentColor.copy(alpha = 0.7f), playerAccentColor) { showHostSheet = true }
                             if (!BuildConfig.FDROID) {
                                 Box(
                                     modifier = Modifier
@@ -799,6 +802,9 @@ fun FullPlayerContent(
     if (!BuildConfig.FDROID && showOutputSheet) {
         CastBottomSheet(playerViewModel = playerViewModel, onDismiss = { showOutputSheet = false })
     }
+    if (showHostSheet) {
+        HostSheet(onDismiss = { showHostSheet = false }, onOpenSettings = playerViewModel::openHostSettings)
+    }
 
     val artistPickerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     if (showArtistPicker && currentSongArtists.isNotEmpty()) {
@@ -898,7 +904,7 @@ private fun FullPlayerAlbumCoverSection(
                 }
             }
         ) {
-            AlbumCarouselSection(
+            Box { AlbumCarouselSection(
                 currentSong = song,
                 queue = currentPlaybackQueue,
                 expansionFraction = 1f,
@@ -919,6 +925,7 @@ private fun FullPlayerAlbumCoverSection(
                     },
                 albumArtQuality = albumArtQuality
             )
+            HostOnAirOverlay() }
         }
     }
 }

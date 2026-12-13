@@ -2,6 +2,7 @@
 
 package fr.spotifeur.presentation.components
 
+import fr.spotifeur.presentation.components.player.HostMiniDot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -110,6 +111,7 @@ internal fun MiniPlayerContentInternal(
             } else if (isPreparingPlayback) {
                 CircularWavyProgressIndicator(modifier = Modifier.size(24.dp))
             }
+            HostMiniDot()
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(

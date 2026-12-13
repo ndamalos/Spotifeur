@@ -49,6 +49,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
@@ -104,7 +105,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SettingsScaffold(title: String, navController: NavHostController, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsScaffold(title: String, navController: NavHostController, content: @Composable ColumnScope.() -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -141,7 +142,7 @@ private fun SettingsScaffold(title: String, navController: NavHostController, co
 }
 
 @Composable
-private fun CategoryRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+internal fun CategoryRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
@@ -173,6 +174,9 @@ fun SettingsScreen(model: SpotifeurModel, navController: NavHostController) {
         CategoryRow(stringResource(R.string.settings_category_equalizer_title), stringResource(R.string.settings_category_equalizer_subtitle), Icons.Rounded.GraphicEq) { navController.navigateSafely(Screen.Equalizer.route) }
         CategoryRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_subtitle), Icons.Rounded.Storage) { open("storage") }
         CategoryRow(stringResource(R.string.settings_category_backup_title), stringResource(R.string.settings_category_backup_subtitle), Icons.Rounded.Backup) { open("backup") }
+        // Features that need the network and a key of the user's own; absent from the build without network.
+        if (!fr.spotifeur.BuildConfig.FORCE_OFFLINE) CategoryRow(stringResource(R.string.experimental_title),
+            stringResource(R.string.experimental_subtitle), Icons.Rounded.Science) { open("experimental") }
         val discovery by model.discovery.collectAsStateWithLifecycle()
         val google by model.youTubeAccount.collectAsStateWithLifecycle()
         CategoryRow(stringResource(R.string.settings_accounts_title),
@@ -204,6 +208,11 @@ fun SettingsCategoryScreen(model: SpotifeurModel, navController: NavHostControll
         "home" -> HomeSettings(model, navController)
         "pages" -> PageActionsSettings(model, navController)
         "diagnostics" -> DiagnosticsSettings(model, navController)
+        "experimental" -> ExperimentalSettings(navController)
+        "host" -> HostSettingsScreen(navController)
+        "host_memory" -> HostMemoryScreen(model, navController)
+        "host_profile" -> HostProfileScreen(navController)
+        else -> if (category.startsWith(HOST_MODE_PREFIX)) HostModeScreen(navController, category.removePrefix(HOST_MODE_PREFIX))
     }
 }
 

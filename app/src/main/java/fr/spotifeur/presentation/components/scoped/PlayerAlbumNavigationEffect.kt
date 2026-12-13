@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.NavHostController
 import fr.spotifeur.presentation.navigation.Screen
+import fr.spotifeur.presentation.navigation.navigateSafely
 import fr.spotifeur.presentation.navigation.navigateSafelyReplacing
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
 import kotlinx.coroutines.flow.collectLatest
@@ -27,6 +28,13 @@ internal fun PlayerAlbumNavigationEffect(
                 route = Screen.AlbumDetail.createRoute(albumId),
                 patternToPop = Screen.AlbumDetail.route
             )
+        }
+    }
+    LaunchedEffect(navController) {
+        playerViewModel.hostSettingsRequests.collectLatest {
+            sheetMotionController.snapCollapsed(latestSheetCollapsedTargetY)
+            playerViewModel.collapsePlayerSheet()
+            navController.navigateSafely(Screen.SettingsCategory.createRoute("host"))
         }
     }
 }

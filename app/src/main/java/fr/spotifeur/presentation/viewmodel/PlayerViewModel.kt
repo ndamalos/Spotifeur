@@ -238,6 +238,10 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     val artistNavigationRequests: SharedFlow<Long> = mutableArtistNavigation.asSharedFlow()
     private val mutableAlbumNavigation = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val albumNavigationRequests: SharedFlow<Long> = mutableAlbumNavigation.asSharedFlow()
+    private val mutableHostSettingsNavigation = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** "Host settings" in the player's host sheet. */
+    val hostSettingsRequests: SharedFlow<Unit> = mutableHostSettingsNavigation.asSharedFlow()
+    fun openHostSettings() { mutableHostSettingsNavigation.tryEmit(Unit) }
 
     private suspend fun relations(song: Song): List<Music> = try {
         model.trackRelations(song.toMusic()).onEach(::register)

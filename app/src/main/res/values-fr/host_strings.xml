@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="experimental_title">Expérimental</string>
+    <string name="experimental_subtitle">Fonctions encore à l\'essai</string>
+    <string name="experimental_description">Ces fonctions sont nouvelles et peuvent changer ou disparaître. Elles peuvent utiliser d\'autres services que Spotify et YouTube Music.</string>
+
+    <string name="host_title">Animateur radio IA</string>
+    <string name="host_row_on">Activé · parle aux changements de morceau</string>
+    <string name="host_row_off">Désactivé · une voix qui parle entre vos morceaux, comme un animateur radio</string>
+    <string name="host_notice_title">Avant de commencer</string>
+    <string name="host_notice_body">L\'animateur utilise votre propre clé gratuite de l\'API Gemini. Pour chaque intervention, les titres et artistes autour, l\'heure et ce dont l\'animateur se souvient sont envoyés à Google, qui génère la voix. Les conditions de Google s\'appliquent ; l\'API Gemini est réservée aux personnes de 18 ans ou plus. Rien n\'est envoyé tant que l\'animateur est désactivé.</string>
+    <string name="host_notice_accept">J\'ai compris</string>
+    <string name="host_switch_title">Animateur radio</string>
+    <string name="host_switch_subtitle">Parle entre les morceaux, dans le mode choisi dans le lecteur</string>
+    <string name="host_switch_needs_key">Ajoutez d\'abord une clé API Gemini</string>
+    <string name="host_status_key_refused">Gemini a refusé la clé. L\'animateur se tait jusqu\'à ce que vous en enregistriez une autre.</string>
+    <string name="host_status_resting">Quota gratuit épuisé pour aujourd\'hui. L\'animateur se repose jusqu\'à environ %1$s.</string>
+
+    <string name="host_key_section">Clé API Gemini</string>
+    <string name="host_key_saved">Une clé est enregistrée, chiffrée sur cet appareil</string>
+    <string name="host_key_none">Aucune clé enregistrée</string>
+    <string name="host_key_field">Collez votre clé API</string>
+    <string name="host_key_save">Enregistrer</string>
+    <string name="host_key_test">Tester la clé</string>
+    <string name="host_key_testing">Test…</string>
+    <string name="host_key_get">Obtenir une clé gratuite</string>
+    <string name="host_key_remove">Supprimer la clé</string>
+    <string name="host_key_ok">La clé fonctionne.</string>
+    <string name="host_key_invalid">Google a refusé cette clé.</string>
+    <string name="host_key_quota">La clé fonctionne, mais son quota gratuit est épuisé pour le moment.</string>
+    <string name="host_key_offline">Pas de connexion. Réessayez en ligne.</string>
+    <string name="host_key_other">Réponse inattendue de Google. Réessayez plus tard.</string>
+    <string name="host_key_missing">Collez ou enregistrez d\'abord une clé.</string>
+
+    <string name="host_voice_section">Voix</string>
+    <string name="host_model_title">Modèle de voix</string>
+    <string name="host_model_description">Si un modèle n\'est plus proposé, l\'animateur revient à Gemini 3.8 Live.</string>
+    <string name="host_model_standard">Gemini 3.8 Live</string>
+    <string name="host_model_newer">Gemini 4 Live (plus récent)</string>
+    <string name="host_timing_title">Quand l\'animateur parle</string>
+    <string name="host_timing_description">Activez les deux et l\'animateur alterne : une pause avant certains morceaux, la voix sur l\'intro des autres. Il ne parle jamais sur un morceau déjà en cours.</string>
+    <string name="host_timing_between">Entre les morceaux</string>
+    <string name="host_timing_intro">Sur l\'intro (style radio)</string>
+
+    <string name="host_language_section">Langue</string>
+    <string name="host_primary_language">Langue principale</string>
+    <string name="host_primary_language_description">La langue de l\'animateur dans tous les modes</string>
+    <string name="host_secondary_language">Deuxième langue</string>
+    <string name="host_secondary_language_description">Facultative. Les titres et les artistes sont toujours dits tels qu\'ils sont écrits.</string>
+    <string name="host_language_none">Aucune</string>
+    <string name="host_secondary_style">Utilisation de la deuxième langue</string>
+    <string name="host_secondary_switch">Alterner selon les interventions (environ 1 sur 3)</string>
+    <string name="host_secondary_mix">Mélanger les deux dans une intervention (bêta)</string>
+
+    <string name="host_modes_section">Modes</string>
+    <string name="host_mode_gym">Salle de sport</string>
+    <string name="host_mode_running">Course</string>
+    <string name="host_mode_driving">Conduite</string>
+    <string name="host_mode_study">Études</string>
+    <string name="host_mode_work">Travail</string>
+    <string name="host_mode_cooking">Cuisine</string>
+    <string name="host_mode_active">utilisé</string>
+    <plurals name="host_frequency_songs">
+        <!-- Never used for 0: the screens say "presque silencieux" instead. -->
+        <item quantity="one" tools:ignore="ImpliedQuantity">à chaque morceau</item>
+        <item quantity="many">tous les %1$d morceaux</item>
+        <item quantity="other">tous les %1$d morceaux</item>
+    </plurals>
+    <string name="host_frequency_quiet">presque silencieux</string>
+    <string name="host_frequency_title">Fréquence</string>
+    <string name="host_length_title">Durée d\'intervention</string>
+    <string name="host_length_value">environ %1$d s</string>
+    <string name="host_personality_title">Personnalité</string>
+    <string name="host_personality_hint">Décrivez un style, pas une personne réelle.</string>
+    <string name="host_voice_title">Voix</string>
+    <string name="host_voices_suggested">Suggérées</string>
+    <string name="host_voices_energetic">Énergiques</string>
+    <string name="host_voices_calm">Calmes</string>
+    <string name="host_voices_all">Toutes</string>
+    <string name="host_sample_play">Écouter un extrait de %1$s</string>
+    <string name="host_sample_loading">Création d\'un extrait…</string>
+    <string name="host_sample_failed">Pas d\'extrait : vérifiez la clé et la connexion.</string>
+    <string name="host_mode_reset">Rétablir les valeurs par défaut</string>
+    <string name="host_mode_use">Utiliser ce mode</string>
+
+    <string name="host_memory_section">Mémoire</string>
+    <string name="host_memory_title">Se souvenir de mes écoutes</string>
+    <string name="host_memory_subtitle">L\'animateur connaît vos artistes préférés et ce qu\'il a dit récemment</string>
+    <string name="host_knows_title">Ce que sait l\'animateur</string>
+    <string name="host_knows_subtitle">Voir ou supprimer ce dont il se souvient</string>
+    <string name="host_memory_pause_title">Mettre la mémoire en pause</string>
+    <string name="host_memory_pause_subtitle">Rien n\'est ajouté ni envoyé pendant la pause</string>
+    <string name="host_memory_local">Conservé sur cet appareil uniquement. Envoyé à Google avec chaque intervention.</string>
+    <string name="host_memory_empty">L\'animateur ne sait encore rien.</string>
+    <string name="host_memory_kind_history">D\'après vos écoutes</string>
+    <string name="host_memory_kind_break">Dit lors d\'une intervention</string>
+    <string name="host_memory_kind_note">Votre note</string>
+    <string name="host_memory_forget_item">Oublier</string>
+    <string name="host_memory_forget_all">Tout oublier</string>
+
+    <string name="host_pill">Animateur · %1$s</string>
+    <string name="host_sheet_talk_next">Parler après ce morceau</string>
+    <string name="host_sheet_quiet">Silence pendant 30 minutes</string>
+    <string name="host_sheet_quiet_on">Silence pour le moment</string>
+    <string name="host_sheet_off">Désactiver l\'animateur</string>
+    <string name="host_sheet_settings">Réglages de l\'animateur</string>
+    <string name="host_on_air">À L\'ANTENNE</string>
+    <string name="host_skip">Passer l\'animateur</string>
+    <string name="host_timing_between_subtitle">La musique attend pendant que l\'animateur parle</string>
+    <string name="host_timing_intro_subtitle">Le morceau suivant démarre doucement sous la voix</string>
+    <string name="host_profile_title">À propos de moi</string>
+    <string name="host_profile_row_subtitle">Un profil écrit par l\'IA que vous utilisez le plus</string>
+    <string name="host_profile_intro">Demandez à l\'IA que vous utilisez le plus (ChatGPT, Claude, Gemini…) de vous décrire, puis collez sa réponse ici. Gemini la raccourcit avec votre clé, et l\'animateur ne reçoit que la version courte.</string>
+    <string name="host_profile_step_copy">1. Copiez ce prompt dans cette IA</string>
+    <string name="host_profile_copy">Copier le prompt</string>
+    <string name="host_profile_copied">Prompt copié</string>
+    <string name="host_profile_step_paste">2. Collez sa réponse</string>
+    <string name="host_profile_paste_hint">Collez la réponse ici</string>
+    <string name="host_profile_count">%1$d / %2$d caractères</string>
+    <string name="host_profile_save">Enregistrer et raccourcir</string>
+    <string name="host_profile_working">Gemini raccourcit le texte…</string>
+    <string name="host_profile_short_title">Ce que l\'animateur utilisera</string>
+    <string name="host_profile_short_hint">Version courte (modifiable)</string>
+    <string name="host_profile_save_edits">Enregistrer les modifications</string>
+    <string name="host_profile_shorten_again">Raccourcir à nouveau</string>
+    <string name="host_profile_delete">Supprimer le profil</string>
+    <string name="host_profile_fallback">Pas encore raccourci. En attendant, l\'animateur utilise les 6 000 premiers caractères.</string>
+    <string name="host_profile_failed">Impossible de le raccourcir : %1$s</string>
+    <string name="host_profile_model">Modèle qui le raccourcit</string>
+    <string name="host_profile_private">Conservé uniquement sur ce téléphone, chiffré. Les interventions utilisent la version courte, jamais le texte entier.</string>
+</resources>
