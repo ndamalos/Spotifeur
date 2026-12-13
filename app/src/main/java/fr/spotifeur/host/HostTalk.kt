@@ -135,6 +135,20 @@ object TalkTools {
     fun tracksJson(tracks: List<TalkTrack>): JSONArray =
         JSONArray(tracks.map { JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist) })
 
+    /** The Live session setup: voice, the talk instruction, the tools and both transcriptions. */
+    fun setupMessage(settings: HostSettings, mode: HostMode, language: String): String {
+        val mixing = settings.secondaryStyle == SecondaryStyle.MIX && settings.secondaryLanguage != null
+        val speech = JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", mode.voice)))
+        if (!mixing) speech.put("languageCode", language)
+        return JSONObject().put("setup", JSONObject()
+            .put("model", "models/${settings.model}")
+            .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")).put("speechConfig", speech))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", TalkTools.systemInstruction(settings, mode, language)))))
+            .put("tools", TalkTools.declarations(settings.modes.map { it.id }))
+            .put("inputAudioTranscription", JSONObject())
+            .put("outputAudioTranscription", JSONObject())).toString()
+    }
+
     fun systemInstruction(settings: HostSettings, mode: HostMode, language: String): String = buildString {
         appendLine("You are the host of the listener's personal music radio. Your character: ${mode.personality}")
         appendLine("The listener just pressed \"Talk to host\" to ask you something by voice. Do what they ask with your tools.")
@@ -234,7 +248,7 @@ class HostTalkSession(private val context: Context, private val dj: TalkDj, priv
             Request.Builder().url(GeminiLive.ENDPOINT).header("x-goog-api-key", apiKey).build(),
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    webSocket.send(setupMessage(settings, mode, language))
+                    webSocket.send(TalkTools.setupMessage(settings, mode, language))
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) { events.trySend(Event.Text(text)) }
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) { events.trySend(Event.Text(bytes.utf8())) }
@@ -255,6 +269,8 @@ class HostTalkSession(private val context: Context, private val dj: TalkDj, priv
         val found = mutableSetOf<String>()
         var mic: Job? = null
         var listenedUntil = 0L
+        // Set once a tool ran: the model can close that turn without audio and confirm in the next one.
+        var acted = false
         try {
             while (true) {
                 val listening = mic?.isActive == true
@@ -268,7 +284,7 @@ class HostTalkSession(private val context: Context, private val dj: TalkDj, priv
                 val event = withTimeoutOrNull(wait) { events.receive() }
                 if (event == null) {
                     if (!listening && listenedUntil > 0 && System.currentTimeMillis() >= listenedUntil + SILENT_REPLY_MS)
-                        return Outcome(audio.toByteArray(), said.toString().trim(), if (audio.size() == 0) LiveFailure.EMPTY else null)
+                        return Outcome(audio.toByteArray(), said.toString().trim(), if (audio.size() == 0 && !acted) LiveFailure.EMPTY else null)
                     continue
                 }
                 if (event is Event.Closed) return Outcome(audio.toByteArray(), said.toString().trim(), event.failure)
@@ -284,6 +300,9 @@ class HostTalkSession(private val context: Context, private val dj: TalkDj, priv
                     if (listenedUntil == 0L) listenedUntil = System.currentTimeMillis()
                     mutable.value = TalkState.Working
                     socket.send(toolResponse(call.optJSONArray("functionCalls") ?: JSONArray(), settings, found))
+                    acted = true
+                    // The silent-reply wait starts again once the tools have answered.
+                    listenedUntil = System.currentTimeMillis()
                 }
                 val content = message.optJSONObject("serverContent") ?: continue
                 content.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let { text -> heard.update { it + text } }
@@ -296,7 +315,7 @@ class HostTalkSession(private val context: Context, private val dj: TalkDj, priv
                         audio.write(Base64.decode(data.optString("data"), Base64.DEFAULT))
                     }
                 }
-                if (content.optBoolean("turnComplete") && (audio.size() > 0 || mic?.isActive != true)) {
+                if (content.optBoolean("turnComplete") && (audio.size() > 0 || (mic?.isActive != true && !acted))) {
                     return Outcome(audio.toByteArray(), said.toString().trim(), if (audio.size() == 0) LiveFailure.EMPTY else null)
                 }
             }
@@ -368,19 +387,6 @@ class HostTalkSession(private val context: Context, private val dj: TalkDj, priv
             TalkAction.UpNext -> return JSONObject().put("tracks", TalkTools.tracksJson(dj.upNext().take(5)))
         }
         return ok
-    }
-
-    private fun setupMessage(settings: HostSettings, mode: HostMode, language: String): String {
-        val mixing = settings.secondaryStyle == SecondaryStyle.MIX && settings.secondaryLanguage != null
-        val speech = JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", mode.voice)))
-        if (!mixing) speech.put("languageCode", language)
-        return JSONObject().put("setup", JSONObject()
-            .put("model", "models/${settings.model}")
-            .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")).put("speechConfig", speech))
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", TalkTools.systemInstruction(settings, mode, language)))))
-            .put("tools", TalkTools.declarations(settings.modes.map { it.id }))
-            .put("inputAudioTranscription", JSONObject())
-            .put("outputAudioTranscription", JSONObject())).toString()
     }
 
     private fun audioMessage(chunk: ByteArray, length: Int): String = JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject()
