@@ -72,7 +72,9 @@ class SpotifeurPlaybackService : MediaSessionService() {
             override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 NormalizingAudioSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .apply { if (BuildConfig.BUILD_TYPE == "debug") setAudioProcessors(arrayOf(SignalProbe())) }.build())
+                    // The probe sees the decoded music alone; the host's voice is mixed in after it.
+                    .setAudioProcessors(if (BuildConfig.BUILD_TYPE == "debug") arrayOf(SignalProbe(), fr.spotifeur.host.HostMixProcessor())
+                        else arrayOf(fr.spotifeur.host.HostMixProcessor())).build())
                     .also { normalizingSink = it }
         }
         // Playlists have no length and stay out of both caches: the data source keeps those itself.

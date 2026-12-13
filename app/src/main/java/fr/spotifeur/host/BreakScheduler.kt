@@ -33,6 +33,16 @@ object BreakScheduler {
         return state.songsSinceBreak + 1 >= mode.everySongs
     }
 
+    /** Why [isDue] answered as it did, for the diagnostic report. */
+    fun reason(mode: HostMode, state: BreakState, now: Long): String = when {
+        now < state.quietUntil -> "quiet"
+        state.forceNext -> "talk-after-this-song"
+        state.modeId != mode.id -> "mode-start"
+        state.previousTransitionHadBreak -> "just-had-break"
+        mode.everySongs <= 0 -> "quiet-mode"
+        else -> "songs ${state.songsSinceBreak + 1}/${mode.everySongs}"
+    }
+
     /** The state after a song change, with or without a break. */
     fun afterTransition(mode: HostMode, state: BreakState, hadBreak: Boolean, now: Long): BreakState {
         val sameMode = state.modeId == mode.id

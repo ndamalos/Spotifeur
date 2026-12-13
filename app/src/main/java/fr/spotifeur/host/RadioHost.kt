@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -75,11 +76,19 @@ internal class RadioHost(private val context: Context, private val player: Playe
         HostRuntime.update { it.copy(onAir = false, preparing = false) }
     }
 
-    private fun available(settings: HostSettings): Boolean {
+    private fun available(settings: HostSettings): Boolean = unavailableReason(settings) == null
+
+    /** Why the host cannot talk right now, or null when it can. */
+    private fun unavailableReason(settings: HostSettings): String? {
         val status = HostRuntime.status.value
-        val now = System.currentTimeMillis()
-        return settings.enabled && settings.noticeAccepted && keys.hasKey.value && !status.keyRefused &&
-            now >= status.restingUntil && !BuildConfig.FORCE_OFFLINE && NetworkMonitor.online.value
+        return when {
+            !settings.enabled || !settings.noticeAccepted -> "off"
+            !keys.hasKey.value -> "no-key"
+            status.keyRefused -> "key-refused"
+            System.currentTimeMillis() < status.restingUntil -> "resting"
+            BuildConfig.FORCE_OFFLINE || !NetworkMonitor.online.value -> "offline"
+            else -> null
+        }
     }
 
     private fun watchEnding() {
@@ -91,8 +100,10 @@ internal class RadioHost(private val context: Context, private val player: Playe
         decidedFor = item.mediaId
         val now = System.currentTimeMillis()
         state = state.copy(quietUntil = HostRuntime.status.value.quietUntil)
-        val due = available(settings) && BreakScheduler.isDue(settings.mode(), state, now)
-        Log.i(TAG, "host decision mode=${settings.activeMode} due=$due songsSinceBreak=${state.songsSinceBreak}")
+        val unavailable = unavailableReason(settings)
+        val due = unavailable == null && BreakScheduler.isDue(settings.mode(), state, now)
+        note("decision mode=${settings.activeMode} due=$due reason=${unavailable ?: BreakScheduler.reason(settings.mode(), state, now)} " +
+            "between=${settings.betweenSongs} intro=${settings.overIntro}")
         if (!due) return
         val nextIndex = player.nextMediaItemIndex
         val next = if (nextIndex == C.INDEX_UNSET) null else player.getMediaItemAt(nextIndex)
@@ -105,7 +116,7 @@ internal class RadioHost(private val context: Context, private val player: Playe
         if (BuildConfig.DEBUG && withContext(Dispatchers.IO) { File(context.filesDir, DEBUG_CLIP_FLAG).exists() }) {
             // Debug builds only: a synthetic clip stands in for Gemini, to test breaks without a key.
             prepared = Prepared(ending.mediaId, next?.mediaId, HostTestClip.pcm(DEBUG_CLIP_SECONDS), "", System.currentTimeMillis(), timing)
-            Log.i(TAG, "host break ready: synthetic $DEBUG_CLIP_SECONDS s")
+            note("ready synthetic ${DEBUG_CLIP_SECONDS}s timing=${timing.key}")
             return
         }
         val apiKey = withContext(Dispatchers.IO) { keys.read() } ?: return
@@ -132,8 +143,8 @@ internal class RadioHost(private val context: Context, private val player: Playe
             }
             when (result) {
                 is LiveResult.Audio -> {
-                    Log.i(TAG, "host break ready: ${result.pcm.size / 2 / GeminiLive.SAMPLE_RATE.toFloat()} s, " +
-                        "first audio ${result.firstAudioMs} ms, total ${result.totalMs} ms, model=${request.model} voice=${request.voice} timing=${timing.key}")
+                    note("ready ${"%.1f".format(result.pcm.size / 2f / GeminiLive.SAMPLE_RATE)}s firstAudio=${result.firstAudioMs}ms " +
+                        "total=${result.totalMs}ms model=${request.model} voice=${request.voice} timing=${timing.key}")
                     quotaStrikes = 0
                     prepared = Prepared(ending.mediaId, next?.mediaId, result.pcm, result.transcript, System.currentTimeMillis(), timing)
                 }
@@ -145,7 +156,7 @@ internal class RadioHost(private val context: Context, private val player: Playe
     }
 
     private fun onFailure(result: LiveResult.Failed) {
-        Log.i(TAG, "host break skipped: ${result.failure} ${result.detail}")
+        note("not ready ${result.failure} ${result.detail.take(80)}")
         when (result.failure) {
             LiveFailure.INVALID_KEY -> HostRuntime.update { it.copy(keyRefused = true) }
             // A per-minute limit clears quickly; three in a row means the daily quota is used.
@@ -170,61 +181,115 @@ internal class RadioHost(private val context: Context, private val player: Playe
         val settings = settingsStore.settings.value
         val clip = prepared
         prepared = null
-        if (breakJob?.isActive == true) { voice.stop(); breakJob?.cancel() }
+        if (breakJob?.isActive == true) { voice.stop(); HostMix.skip(); breakJob?.cancel() }
         val now = System.currentTimeMillis()
-        val play = clip != null && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && clip.afterId == previous &&
-            clip.beforeId == item?.mediaId && now - clip.createdAt < STALE_MS && available(settings)
+        val skip = when {
+            clip == null -> if (fetch?.isActive == true) "still-preparing" else null
+            reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> "not-auto reason=$reason"
+            clip.afterId != previous || clip.beforeId != item?.mediaId -> "queue-changed"
+            now - clip.createdAt >= STALE_MS -> "stale"
+            else -> unavailableReason(settings)
+        }
+        val play = clip != null && skip == null
         if (!play) fetch?.cancel()
         state = BreakScheduler.afterTransition(settings.mode(), state, hadBreak = play, now = now)
-        if (clip != null || play) Log.i(TAG, "host transition reason=$reason play=$play")
+        if (clip != null || skip != null) note(if (play) "transition play timing=${clip!!.timing.key}" else "transition no break: $skip")
         if (play && clip != null) breakJob = scope.launch { guarded("break") { playBreak(clip, clip.timing, item?.mediaId) } }
     }
 
     private suspend fun playBreak(clip: Prepared, timing: BreakTiming, trackId: String?) {
         val settings = settingsStore.settings.value
-        var unplugged = false
-        val noisy = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) { unplugged = true; voice.stop() }
-        }
-        ContextCompat.registerReceiver(context, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
         HostRuntime.update { it.copy(onAir = true) }
-        val originalVolume = player.volume
-        var paused = false
-        var finished = false
         try {
-            // Runs on the player's thread (the service's main scope): the checks below read the player.
-            if (timing == BreakTiming.BETWEEN) {
-                player.pause()
-                paused = true
-                finished = voice.play(clip.pcm) { !player.playWhenReady && !unplugged }
-            } else {
-                ramp(originalVolume, originalVolume * DUCKED)
-                Log.i(TAG, "host ducked volume=${player.volume}")
-                finished = voice.play(clip.pcm) { player.playWhenReady && player.currentMediaItem?.mediaId == trackId && !unplugged }
+            val outcome = when {
+                // Mixed into the music in the player's own sink: pauses, calls and voice messages hold the voice too.
+                timing == BreakTiming.OVER_INTRO && HostMix.available -> mixIntoMusic(clip, trackId)
+                timing == BreakTiming.OVER_INTRO -> overIntroSeparately(clip, trackId)
+                else -> betweenSongs(clip, trackId)
             }
-            Log.i(TAG, "host break ended complete=$finished")
+            note("break $outcome timing=${timing.key}")
             if (settings.memoryEnabled && !settings.memoryPaused && clip.transcript.isNotBlank()) {
                 withContext(Dispatchers.IO) { memory.addBreak(clip.transcript) }
             }
         } finally {
-            // Whatever ended the break (its end, Skip host, a new song, an error), the music comes back.
+            withContext(NonCancellable) { HostRuntime.update { it.copy(onAir = false) } }
+        }
+    }
+
+    private suspend fun mixIntoMusic(clip: Prepared, trackId: String?): String {
+        val session = HostMix.start(clip.pcm, DUCKED, RAMP_MS.toInt()) ?: return overIntroSeparately(clip, trackId)
+        try {
+            // The session advances only as the music plays, so this waits through pauses.
+            while (!session.finished) {
+                if (player.currentMediaItem?.mediaId != trackId) { session.skip(); return "song-changed" }
+                if (HostMix.sampleRate != session.sampleRate) return "format-changed"
+                delay(POLL_MS)
+            }
+            return if (session.skipped) "skipped" else "complete"
+        } finally {
+            HostMix.clear(session)
+        }
+    }
+
+    /** The voice on its own AudioTrack over the ducked music, when the sink cannot mix (float output). */
+    private suspend fun overIntroSeparately(clip: Prepared, trackId: String?): String {
+        val originalVolume = player.volume
+        var unplugged = false
+        val noisy = noisyReceiver { unplugged = true }
+        try {
+            ramp(originalVolume, originalVolume * DUCKED)
+            // A lost audio focus (call, voice message) suppresses the music: the voice stops with it.
+            val complete = voice.play(clip.pcm) {
+                player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                    player.currentMediaItem?.mediaId == trackId && !unplugged
+            }
+            return if (complete) "complete separate" else "stopped separate"
+        } finally {
             withContext(NonCancellable) {
-                try {
-                    if (timing == BreakTiming.OVER_INTRO) {
-                        ramp(player.volume, originalVolume)
-                        Log.i(TAG, "host restored volume=${player.volume}")
-                    }
-                    // Play pressed during the break already resumed the music; unplugged headphones keep it paused.
-                    if (paused && !unplugged && !player.playWhenReady && player.currentMediaItem?.mediaId == trackId) player.play()
-                } catch (e: Exception) {
-                    runCatching { player.volume = originalVolume }
-                    report("restore", e)
-                }
+                try { ramp(player.volume, originalVolume) } catch (e: Exception) { runCatching { player.volume = originalVolume }; report("restore", e) }
                 runCatching { context.unregisterReceiver(noisy) }
-                HostRuntime.update { it.copy(onAir = false) }
             }
         }
     }
+
+    /**
+     * The music holds while the host talks. The voice asks for transient audio focus, so another app
+     * that takes focus (a call, a voice message) stops it; the music then resumes when focus allows.
+     */
+    private suspend fun betweenSongs(clip: Prepared, trackId: String?): String {
+        var unplugged = false
+        var focusLost = false
+        val noisy = noisyReceiver { unplugged = true }
+        val audioManager = context.getSystemService(AudioManager::class.java)
+        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { change -> if (change < 0) { focusLost = true; voice.stop() } }
+            .build()
+        player.pause()
+        try {
+            if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return "no-focus"
+            val complete = voice.play(clip.pcm) { !player.playWhenReady && !unplugged && !focusLost }
+            return when {
+                complete -> "complete"
+                focusLost -> "focus-lost"
+                else -> "stopped"
+            }
+        } finally {
+            withContext(NonCancellable) {
+                runCatching { audioManager.abandonAudioFocusRequest(focus) }
+                runCatching { context.unregisterReceiver(noisy) }
+                // Play pressed during the break already resumed the music; unplugged headphones keep it paused.
+                try {
+                    if (!unplugged && !player.playWhenReady && player.currentMediaItem?.mediaId == trackId) player.play()
+                } catch (e: Exception) { report("restore", e) }
+            }
+        }
+    }
+
+    private fun noisyReceiver(onNoisy: () -> Unit): BroadcastReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { onNoisy(); voice.stop() }
+    }.also { ContextCompat.registerReceiver(context, it, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED) }
 
     /** About 400 ms in small steps. The normalization factor stays applied on top, in the audio sink. */
     private suspend fun ramp(from: Float, to: Float) {
@@ -239,6 +304,12 @@ internal class RadioHost(private val context: Context, private val player: Playe
         try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { report(stage, e) }
     }
 
+    /** Logcat and the diagnostic report. Never song names, transcripts or the profile. */
+    private fun note(message: String) {
+        Log.i(TAG, "host $message")
+        DiagnosticLog.record("host", message)
+    }
+
     private fun report(stage: String, e: Exception) {
         Log.w(TAG, "host $stage failed", e)
         DiagnosticLog.record("host", "$stage failed ${e.javaClass.simpleName} ${e.message.orEmpty().take(120)}")
@@ -246,6 +317,7 @@ internal class RadioHost(private val context: Context, private val player: Playe
 
     override fun skipBreak() {
         voice.stop()
+        HostMix.skip()
         if (!HostRuntime.status.value.onAir) prepared = null
     }
 
@@ -274,7 +346,8 @@ internal class RadioHost(private val context: Context, private val player: Playe
         const val DUCKED = 0.25f
         const val RAMP_MS = 400L
         const val RAMP_STEPS = 8
+        const val POLL_MS = 100L
         const val DEBUG_CLIP_FLAG = "host-debug-synthetic-break"
-        const val DEBUG_CLIP_SECONDS = 5
+        const val DEBUG_CLIP_SECONDS = 12
     }
 }
