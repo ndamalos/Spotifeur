@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.spotifeur.presentation.SpotifeurMain
 import fr.spotifeur.data.model.Song
@@ -32,6 +34,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         fr.spotifeur.update.checkForAppUpdate(this)
+        // The host's weather place is refreshed only while the app is visible, never in the background.
+        lifecycleScope.launch { fr.spotifeur.host.HostLocator.refreshIfStale(applicationContext) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
