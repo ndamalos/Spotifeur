@@ -95,11 +95,22 @@ interface StemModel : AutoCloseable {
  * Streaming vocal removal: Spleeter's STFT (4096-point periodic Hann, hop 1024), the model's
  * soft mask on the mixture, and overlap-add back to samples. Output frames match input frames
  * one for one, with no shift. Input and output are thread-safe; [step] runs on one worker.
+ *
+ * Three things keep the model's view close to what it was trained on:
+ * - It was trained at 44.1 kHz. At another [sampleRate] the magnitudes are read off at the model's
+ *   bin frequencies, and its mask is read back at ours, so a voice sits in the bins it expects.
+ * - Each batch gives the model [CONTEXT] frames of real audio on both sides of the frames it keeps,
+ *   and the masks of consecutive batches are blended over [CROSSFADE] frames, so there is no seam.
+ * - Above the model's band (about 11 kHz) the mask is the mean of its top [HIGH_BAND] bins, not
+ *   the single top bin, which is the noisiest.
  */
-internal class StreamSeparator(private val model: StemModel, val channels: Int) {
+internal class StreamSeparator(private val model: StemModel, val channels: Int, sampleRate: Int = MODEL_RATE) {
     private val lock = Any()
     private val fft = Fft(N)
     private val window = FloatArray(N) { (0.5 - 0.5 * cos(2 * PI * it / N)).toFloat() }
+    /** Our bin per model bin and model bin per our bin, as fractional indexes. */
+    private val toOurs = MODEL_RATE.toFloat() / sampleRate
+    private val toModel = sampleRate.toFloat() / MODEL_RATE
 
     // Shared, under [lock].
     private val input = Array(channels) { FloatQueue() }
@@ -117,6 +128,8 @@ internal class StreamSeparator(private val model: StemModel, val channels: Int) 
     private var emitted = 0L
     private var batches = 0
     private var flushed = false
+    /** The last batch's masks for the frames from [nextFrame] on, to blend into the next batch's. */
+    private var carried: Array<Array<FloatArray>> = emptyArray()
 
     fun offer(interleaved: FloatArray, frames: Int) = synchronized(lock) {
         for (f in 0 until frames) for (c in 0 until channels) input[c].add(interleaved[f * channels + c])
@@ -161,17 +174,17 @@ internal class StreamSeparator(private val model: StemModel, val channels: Int) 
             for (c in 0 until MODEL_CHANNELS) pending[c].addZeros(N)
             flushed = true
         }
-        val want = if (batches == 0) FIRST_BATCH else model.frames
-        val available = framesAvailable()
         val needed = realSamples + (N - HOP) // padded position of the last real sample + 1
-        val done = nextFrame * HOP >= needed
-        if (done) { if (ended) finish(); return false }
-        val count = when {
-            available >= want -> want
-            ended && available > 0 -> available
+        if (nextFrame * HOP >= needed) { if (ended) finish(); return false }
+        val left = minOf(CONTEXT.toLong(), nextFrame).toInt()
+        val want = if (batches == 0) FIRST_BATCH else model.frames - left - CONTEXT
+        val available = framesAvailable()
+        val keep = when {
+            available >= want + CONTEXT -> want
+            ended && available > 0 -> minOf(want, available)
             else -> return false
         }
-        runBatch(count)
+        runBatch(left, keep, right = minOf(CONTEXT, available - keep))
         backlog = pending[0].size
         batches++
         emit()
@@ -179,6 +192,7 @@ internal class StreamSeparator(private val model: StemModel, val channels: Int) 
         return true
     }
 
+    /** Frames from [nextFrame] on whose samples have all arrived. */
     private fun framesAvailable(): Int {
         val end = pendingStart + pending[0].size
         // Frame k needs padded samples [k*HOP, k*HOP + N).
@@ -186,34 +200,44 @@ internal class StreamSeparator(private val model: StemModel, val channels: Int) 
         return if (end < N) 0 else (last - nextFrame + 1).coerceAtLeast(0L).toInt()
     }
 
-    private fun runBatch(count: Int) {
+    /**
+     * Separates frames [nextFrame, nextFrame + keep), showing the model [left] frames before them
+     * and [right] after them for context.
+     */
+    private fun runBatch(left: Int, keep: Int, right: Int) {
         val frames = model.frames
         val bins = model.bins
         val spectrumBins = N / 2 + 1
-        val re = Array(MODEL_CHANNELS) { Array(count) { FloatArray(spectrumBins) } }
-        val im = Array(MODEL_CHANNELS) { Array(count) { FloatArray(spectrumBins) } }
+        val span = left + keep + right
+        val first = nextFrame - left
+        val re = Array(MODEL_CHANNELS) { Array(keep) { FloatArray(spectrumBins) } }
+        val im = Array(MODEL_CHANNELS) { Array(keep) { FloatArray(spectrumBins) } }
         val magnitude = FloatArray(MODEL_CHANNELS * frames * bins)
-        val fr = FloatArray(N); val fi = FloatArray(N)
-        for (c in 0 until MODEL_CHANNELS) for (t in 0 until count) {
-            val from = ((nextFrame + t) * HOP - pendingStart).toInt()
+        val fr = FloatArray(N); val fi = FloatArray(N); val mag = FloatArray(spectrumBins)
+        for (c in 0 until MODEL_CHANNELS) for (w in 0 until span) {
+            val from = ((first + w) * HOP - pendingStart).toInt()
             pending[c].copyTo(fr, from, N)
             for (i in 0 until N) { fr[i] *= window[i]; fi[i] = 0f }
             fft.transform(fr, fi, inverse = false)
-            System.arraycopy(fr, 0, re[c][t], 0, spectrumBins); System.arraycopy(fi, 0, im[c][t], 0, spectrumBins)
-            val base = (c * frames + t) * bins
-            for (b in 0 until bins) magnitude[base + b] = sqrt(fr[b] * fr[b] + fi[b] * fi[b])
+            val t = w - left
+            if (t in 0 until keep) { System.arraycopy(fr, 0, re[c][t], 0, spectrumBins); System.arraycopy(fi, 0, im[c][t], 0, spectrumBins) }
+            for (b in 0 until spectrumBins) mag[b] = sqrt(fr[b] * fr[b] + fi[b] * fi[b])
+            val base = (c * frames + w) * bins
+            for (b in 0 until bins) magnitude[base + b] = sample(mag, b * toOurs, spectrumBins)
         }
         val (vocals, accompaniment) = model.separate(magnitude)
-        for (c in 0 until MODEL_CHANNELS) for (t in 0 until count) {
-            val base = (c * frames + t) * bins
-            var top = 1f
-            for (b in 0 until spectrumBins) {
-                val mask = if (b < bins) {
-                    val v = vocals[base + b].let { it * it }; val a = accompaniment[base + b].let { it * it }
-                    ((a + EPS / 2) / (a + v + EPS)).also { if (b == bins - 1) top = it }
-                } else top // Above the model's band, follow its highest bin.
-                re[c][t][b] *= mask; im[c][t][b] *= mask
+        // Masks for the kept frames, plus the frames after them that the next batch blends with.
+        val tail = minOf(CROSSFADE, right)
+        val masks = Array(MODEL_CHANNELS) { c -> Array(keep + tail) { t -> maskAt(vocals, accompaniment, (c * frames + left + t) * bins, bins, spectrumBins) } }
+        for (c in 0 until MODEL_CHANNELS) for (t in 0 until keep) {
+            val mask = masks[c][t]
+            val earlier = carried.getOrNull(c)?.getOrNull(t)
+            if (earlier != null) {
+                // Linear blend from the last batch's mask to this one's.
+                val weight = (t + 0.5f) / carried[c].size
+                for (b in 0 until spectrumBins) mask[b] = earlier[b] + (mask[b] - earlier[b]) * weight
             }
+            for (b in 0 until spectrumBins) { re[c][t][b] *= mask[b]; im[c][t][b] *= mask[b] }
             // Mirror to a full spectrum, back to time, window and overlap-add.
             for (b in 0 until spectrumBins) { fr[b] = re[c][t][b]; fi[b] = im[c][t][b] }
             for (b in spectrumBins until N) { fr[b] = re[c][t][N - b]; fi[b] = -im[c][t][N - b] }
@@ -223,11 +247,35 @@ internal class StreamSeparator(private val model: StemModel, val channels: Int) 
             if (acc.size < at + N) acc.addZeros(at + N - acc.size)
             for (i in 0 until N) acc[at + i] += fr[i] * window[i] / WINDOW_SUM
         }
-        nextFrame += count
-        // Input before the next frame's start is no longer needed.
-        val keepFrom = nextFrame * HOP
+        carried = if (tail > 0) Array(MODEL_CHANNELS) { c -> Array(tail) { masks[c][keep + it] } } else emptyArray()
+        nextFrame += keep
+        // Input before the next batch's left context is no longer needed.
+        val keepFrom = maxOf(0L, nextFrame - CONTEXT) * HOP
         for (c in 0 until MODEL_CHANNELS) pending[c].drop((keepFrom - pendingStart).toInt())
         pendingStart = keepFrom
+    }
+
+    /** The accompaniment mask of one frame over our bins, from the model's stems at [base]. */
+    private fun maskAt(vocals: FloatArray, accompaniment: FloatArray, base: Int, bins: Int, spectrumBins: Int): FloatArray {
+        val modelMask = FloatArray(bins) {
+            val v = vocals[base + it].let { x -> x * x }; val a = accompaniment[base + it].let { x -> x * x }
+            (a + EPS / 2) / (a + v + EPS)
+        }
+        var sum = 0f
+        for (b in bins - HIGH_BAND until bins) sum += modelMask[b]
+        val high = sum / HIGH_BAND
+        return FloatArray(spectrumBins) { b ->
+            val at = b * toModel
+            if (at <= bins - 1) sample(modelMask, at, bins) else high // Above the model's band.
+        }
+    }
+
+    /** Linear interpolation of [values] at fractional index [at]; zero past the end. */
+    private fun sample(values: FloatArray, at: Float, size: Int): Float {
+        val i = at.toInt()
+        if (i >= size - 1) return if (i == size - 1 && at == i.toFloat()) values[i] else 0f
+        val f = at - i
+        return values[i] + (values[i + 1] - values[i]) * f
     }
 
     /** Samples before the next frame's start have all their contributions: hand them out. */
@@ -262,8 +310,16 @@ internal class StreamSeparator(private val model: StemModel, val channels: Int) 
         const val N = 4096
         const val HOP = 1024
         const val MODEL_CHANNELS = 2
+        /** The rate Spleeter was trained at. */
+        const val MODEL_RATE = 44_100
         /** The first batch is short, so sound starts a few seconds sooner. */
         const val FIRST_BATCH = 128
+        /** Frames of real audio the model sees on each side of the frames a batch keeps: about 1.5 s. */
+        const val CONTEXT = 64
+        /** Frames over which one batch's masks blend into the next's: about 0.7 s. */
+        const val CROSSFADE = 32
+        /** Model bins averaged for the mask above its band: about 8.3 to 11 kHz. */
+        const val HIGH_BAND = 256
         private const val EPS = 1e-10f
         /** The sum of the squared periodic Hann window at a quarter-window hop. */
         private const val WINDOW_SUM = 1.5f
