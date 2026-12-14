@@ -12,11 +12,26 @@ private fun NavController.isReadyForNavigation(): Boolean {
     }.getOrDefault(false)
 }
 
+/**
+ * The route shown now, with its arguments filled in ("settings_category/host"). Single-top only
+ * guards against opening that exact page twice: Navigation compares route patterns, so with
+ * `launchSingleTop` a page with the same pattern and other arguments (a settings page inside a
+ * settings page) would replace the current one, and Back would skip a level.
+ */
+@Suppress("DEPRECATION")
+private fun NavController.currentFilledRoute(): String? {
+    val entry = currentBackStackEntry ?: return null
+    val pattern = entry.destination.route ?: return null
+    val args = entry.arguments
+    return Regex("\\{([^}]+)\\}").replace(pattern) { match -> args?.get(match.groupValues[1])?.toString() ?: match.value }
+}
+
+private fun NavController.isOnRoute(route: String): Boolean = currentFilledRoute() == route
+
 fun NavController.navigateSafely(route: String): Boolean {
     if (!isReadyForNavigation()) return false
-    navigate(route) {
-        launchSingleTop = true
-    }
+    if (isOnRoute(route)) return true
+    navigate(route)
     return true
 }
 
@@ -25,8 +40,8 @@ fun NavController.navigateSafely(
     builder: NavOptionsBuilder.() -> Unit
 ): Boolean {
     if (!isReadyForNavigation()) return false
+    if (isOnRoute(route)) return true
     navigate(route) {
-        launchSingleTop = true
         builder()
     }
     return true
