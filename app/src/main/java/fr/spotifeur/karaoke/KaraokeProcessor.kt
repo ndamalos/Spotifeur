@@ -56,7 +56,7 @@ class KaraokeProcessor(
         if (active == null) {
             val now = model()
             if (now == null) { passThrough(inputBuffer); return }
-            separator = StreamSeparator(now, format.channelCount)
+            separator = StreamSeparator(now, format.channelCount, format.sampleRate)
             draining = false
         }
         val current = separator!!

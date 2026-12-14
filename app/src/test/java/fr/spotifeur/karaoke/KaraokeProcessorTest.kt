@@ -24,8 +24,9 @@ import kotlin.math.sqrt
  */
 @Suppress("DEPRECATION")
 class KaraokeProcessorTest {
-    private val rate = 44_100
-    private val band = 4096.0 / rate
+    private var rate = 44_100
+    /** Model bins per hertz: the model always works in 44.1 kHz bins, whatever the decoder gives. */
+    private val band = 4096.0 / 44_100
 
     private class SplitModel(private val splitBin: Int) : StemModel {
         override val frames = 512
@@ -39,7 +40,53 @@ class KaraokeProcessorTest {
         }
     }
 
-    private val model = SplitModel((SPLIT_HZ * band).toInt())
+    /** Calls only the bins within [width] of [centerBin] vocals: it finds the voice only where a 44.1 kHz model would. */
+    private class BandModel(private val centerBin: Int, private val width: Int) : StemModel {
+        override val frames = 512
+        override val bins = 1024
+        override fun separate(magnitude: FloatArray): Pair<FloatArray, FloatArray> {
+            val vocals = FloatArray(magnitude.size); val accompaniment = FloatArray(magnitude.size)
+            for (i in magnitude.indices) if (kotlin.math.abs(i % bins - centerBin) <= width) vocals[i] = magnitude[i] else accompaniment[i] = magnitude[i]
+            return vocals to accompaniment
+        }
+    }
+
+    /** Like [SplitModel], but its single top bin says accompaniment: a noisy edge bin. */
+    private class NoisyTopModel(private val splitBin: Int) : StemModel {
+        override val frames = 512
+        override val bins = 1024
+        override fun separate(magnitude: FloatArray): Pair<FloatArray, FloatArray> {
+            val vocals = FloatArray(magnitude.size); val accompaniment = FloatArray(magnitude.size)
+            for (i in magnitude.indices) {
+                val b = i % bins
+                if (b >= splitBin && b != bins - 1) vocals[i] = magnitude[i] else accompaniment[i] = magnitude[i]
+            }
+            return vocals to accompaniment
+        }
+    }
+
+    /**
+     * Like [SplitModel], but it gets the last [EDGE] frames it is shown wrong and calls them all
+     * vocals, as a real network is weakest at the edge of what it sees.
+     */
+    private class EdgeModel(private val splitBin: Int) : StemModel {
+        override val frames = 512
+        override val bins = 1024
+        override fun separate(magnitude: FloatArray): Pair<FloatArray, FloatArray> {
+            val vocals = FloatArray(magnitude.size); val accompaniment = FloatArray(magnitude.size)
+            for (c in 0 until 2) {
+                var used = 0
+                for (t in 0 until frames) if ((0 until bins).any { magnitude[(c * frames + t) * bins + it] != 0f }) used = t + 1
+                for (t in 0 until frames) for (b in 0 until bins) {
+                    val i = (c * frames + t) * bins + b
+                    if (b >= splitBin || t >= used - EDGE) vocals[i] = magnitude[i] else accompaniment[i] = magnitude[i]
+                }
+            }
+            return vocals to accompaniment
+        }
+    }
+
+    private var model: StemModel = SplitModel((SPLIT_HZ * band).toInt())
     private var on = true
     private fun processor() = KaraokeProcessor({ if (on) model else null }, worker = { it.run() })
 
@@ -109,7 +156,46 @@ class KaraokeProcessorTest {
         val input = song(3.0)
         val output = run(configured(), input)
         assertArrayEquals(input, output)
-        assertEquals(0, model.calls)
+        assertEquals(0, (model as SplitModel).calls)
+    }
+
+    @Test fun at48kHzTheModelSeesTheVoiceWhereItWasTrainedToFindIt() {
+        rate = 48_000
+        // At 48 kHz the 1500 Hz voice falls in our bin 128; the model knows it as its bin 139.
+        model = BandModel((VOICE_HZ * band).toInt(), width = 4)
+        val input = song(20.0)
+        val output = run(configured(), input)
+        assertEquals(input.size, output.size)
+        assertKaraoke(output, 0.5, 19.5, "48 kHz")
+    }
+
+    @Test fun aboveTheModelsBandTheMaskFollowsTheTopBinsNotOneNoisyBin() {
+        model = NoisyTopModel((SPLIT_HZ * band).toInt())
+        val frames = rate * 15
+        val input = ShortArray(frames * 2) { i ->
+            val t = (i / 2).toDouble() / rate
+            ((0.3 * sin(2 * PI * ACCOMPANIMENT_HZ * t) + 0.3 * sin(2 * PI * SIBILANCE_HZ * t)) * 32767).toInt().toShort()
+        }
+        val output = run(configured(), input)
+        // Copying the one noisy bin would keep it at full level. Bins of near silence in the top band
+        // get a mask of about one half from the ratio's epsilon, so expect a strong cut, not a total one.
+        assertTrue("sibilance still at ${level(output, SIBILANCE_HZ, 1.0, 14.0)} dB", level(output, SIBILANCE_HZ, 1.0, 14.0) < 20 * log10(0.3) - 30)
+        assertTrue(abs(level(output, ACCOMPANIMENT_HZ, 1.0, 14.0) - 20 * log10(0.3)) < 0.5)
+    }
+
+    @Test fun batchEdgesLeaveNoGaps() {
+        model = EdgeModel((SPLIT_HZ * band).toInt())
+        val input = song(40.0)
+        val output = run(configured(), input)
+        assertEquals(input.size, output.size)
+        // Every tenth of a second keeps the accompaniment, across all the batch boundaries.
+        var t = 0.5
+        while (t < 38.0) {
+            val accompaniment = level(output, ACCOMPANIMENT_HZ, t, t + 0.1)
+            assertTrue("accompaniment at $accompaniment dB at $t s", abs(accompaniment - 20 * log10(0.3)) < 1.0)
+            t += 0.1
+        }
+        assertKaraoke(output, 0.5, 38.0, "whole song")
     }
 
     @Test fun removesTheVoiceAndKeepsTheMusicInPlace() {
@@ -193,6 +279,8 @@ class KaraokeProcessorTest {
         const val ACCOMPANIMENT_HZ = 220.0
         const val VOICE_HZ = 1500.0
         const val SPLIT_HZ = 700.0
+        const val SIBILANCE_HZ = 15_000.0
+        const val EDGE = 8
     }
 }
 
