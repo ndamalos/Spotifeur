@@ -19,6 +19,8 @@ fi
 
 platform="$(ls -d "$sdk"/platforms/android-* | sort -V | tail -n 1)/android.jar"
 d8="$(ls -d "$sdk"/build-tools/* | sort -V | tail -n 1)/d8"
+# On Windows (Git Bash) the build tools ship d8.bat.
+[[ -x "$d8" || ! -f "$d8.bat" ]] || d8="$d8.bat"
 
 work="app/build/generated/spotifyRuntime/bootstrap-build"
 assets="app/build/generated/spotifyRuntime/assets/spotify-runtime"
