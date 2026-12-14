@@ -51,6 +51,9 @@ internal class RadioHost(private val context: Context, private val player: Playe
     private val weather = HostWeatherSource(context)
     /** When the weather was last offered to the host, so it does not come back every break. */
     private var weatherOfferedAt = 0L
+    private val news = HostNewsSource(context)
+    /** When a headline was last offered to the host, so news stays occasional. */
+    private var newsOfferedAt = 0L
     /** How the last breaks opened, so the next one opens differently. */
     private val openings = ArrayDeque<String>()
     private val random = kotlin.random.Random.Default
@@ -190,16 +193,35 @@ internal class RadioHost(private val context: Context, private val player: Playe
         }
     }
 
-    /** The opt-in facts for this break: the weather, now and then, in the modes that allow it. */
+    /**
+     * The opt-in facts for this break, one at most: the weather now and then, else now and then one
+     * headline from the listener's feeds, each only in the modes that allow it.
+     */
     private suspend fun facts(settings: HostSettings, mode: HostMode, session: HostSession?, stage: SessionRules.Stage?, now: Long): List<String> {
-        if (!settings.weatherEnabled || !HostFeeds.weatherAllowed(mode.id)) return emptyList()
+        weatherFact(settings, mode, session, stage, now)?.let { return listOf(it) }
+        return listOfNotNull(newsFact(settings, mode, stage, now))
+    }
+
+    private suspend fun weatherFact(settings: HostSettings, mode: HostMode, session: HostSession?, stage: SessionRules.Stage?, now: Long): String? {
+        if (!settings.weatherEnabled || !HostFeeds.weatherAllowed(mode.id)) return null
         val runStarting = stage == SessionRules.Stage.START && session?.kind == SessionKind.RUN
-        if (!HostFeeds.weatherDue(weatherOfferedAt, now, runStarting)) return emptyList()
+        if (!HostFeeds.weatherDue(weatherOfferedAt, now, runStarting)) return null
         val line = runCatching { weather.line(settings.weatherUseLocation, now) }.getOrNull()
         note("weather ${if (line != null) "offered" else "unavailable"}")
-        line ?: return emptyList()
+        line ?: return null
         weatherOfferedAt = now
-        return listOf(line)
+        return line
+    }
+
+    /** Never with a session check-in. */
+    private suspend fun newsFact(settings: HostSettings, mode: HostMode, stage: SessionRules.Stage?, now: Long): String? {
+        if (!settings.newsEnabled || settings.newsFeeds.isEmpty() || stage != null || !NewsRules.allowed(mode.id)) return null
+        if (!NewsRules.due(newsOfferedAt, now)) return null
+        val line = runCatching { news.nextFact(settings.newsFeeds, now) }.getOrNull()
+        note("news ${if (line != null) "offered" else "unavailable"}")
+        line ?: return null
+        newsOfferedAt = now
+        return line
     }
 
     private fun clipMs(pcm: ByteArray): Long = pcm.size / 2L * 1000 / GeminiLive.SAMPLE_RATE

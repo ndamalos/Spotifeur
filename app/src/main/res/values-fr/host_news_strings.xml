@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="host_news_section">Actualités</string>
+    <string name="host_news_title">Titres de vos flux</string>
+    <string name="host_news_subtitle">Environ toutes les demi-heures, l\'animateur peut reprendre un titre, avec ses mots, sans lien. Pas en Salle de sport, Course ni Études.</string>
+    <string name="host_news_none">Aucun flux. Ajoutez l\'adresse d\'un flux RSS ou Atom.</string>
+    <string name="host_news_field">Adresse du flux (https)</string>
+    <string name="host_news_add">Ajouter</string>
+    <string name="host_news_checking">Vérification…</string>
+    <string name="host_news_added">Ajouté : %1$s</string>
+    <string name="host_news_invalid">Pas un flux RSS ou Atom lisible en https</string>
+    <string name="host_news_full">%1$d flux au maximum</string>
+    <string name="host_news_remove">Retirer</string>
+    <string name="host_news_privacy">L\'app récupère les flux elle-même. Gemini ne reçoit qu\'un titre nettoyé et le nom du flux, jamais de lien.</string>
+</resources>

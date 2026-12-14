@@ -154,6 +154,7 @@ internal fun HostSettingsScreen(navController: NavHostController) {
             }
         }
         HostWeatherSection(settings)
+        HostNewsSection(settings)
         SettingsSection(stringResource(R.string.host_memory_section), icon = {}) {
             SwitchSettingItem(stringResource(R.string.host_memory_title), stringResource(R.string.host_memory_subtitle),
                 settings.memoryEnabled, { on -> store.update { it.copy(memoryEnabled = on) } },

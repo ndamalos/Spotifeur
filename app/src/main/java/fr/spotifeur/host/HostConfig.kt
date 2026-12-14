@@ -149,6 +149,10 @@ data class HostSettings(
     val weatherEnabled: Boolean = false,
     /** Opt-in on top of [weatherEnabled]: the place comes from the phone's approximate location instead of the typed town. */
     val weatherUseLocation: Boolean = false,
+    /** Opt-in: the host may give one headline now and then from [newsFeeds]. */
+    val newsEnabled: Boolean = false,
+    /** RSS or Atom feeds the listener chose, https only, at most [NewsRules.MAX_FEEDS]. */
+    val newsFeeds: List<String> = emptyList(),
 ) {
     fun mode(id: String = activeMode): HostMode = modes.firstOrNull { it.id == id } ?: modes.firstOrNull() ?: DEFAULT_MODES.first()
 
@@ -161,6 +165,7 @@ data class HostSettings(
         .put("modes", JSONArray(modes.map { it.toJson() })).put("memoryEnabled", memoryEnabled)
         .put("memoryPaused", memoryPaused).put("noticeAccepted", noticeAccepted).put("weatherEnabled", weatherEnabled)
         .put("weatherUseLocation", weatherUseLocation)
+        .put("newsEnabled", newsEnabled).put("newsFeeds", JSONArray(newsFeeds))
 
     companion object {
         /** Unknown or missing fields keep their default; modes missing from the file come back with theirs. */
@@ -192,6 +197,10 @@ data class HostSettings(
                 noticeAccepted = json.optBoolean("noticeAccepted", d.noticeAccepted),
                 weatherEnabled = json.optBoolean("weatherEnabled", d.weatherEnabled),
                 weatherUseLocation = json.optBoolean("weatherUseLocation", d.weatherUseLocation),
+                newsEnabled = json.optBoolean("newsEnabled", d.newsEnabled),
+                newsFeeds = json.optJSONArray("newsFeeds")?.let { array ->
+                    (0 until array.length()).mapNotNull { array.optString(it).let(NewsRules::normalizeUrl) }.distinct().take(NewsRules.MAX_FEEDS)
+                }.orEmpty(),
             )
         }
     }
