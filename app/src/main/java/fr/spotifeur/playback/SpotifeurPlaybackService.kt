@@ -53,6 +53,8 @@ class SpotifeurPlaybackService : MediaSessionService() {
             }
             .setMultiSession(true).setPlayClearSamplesWithoutKeys(true)
             .build(HttpMediaDrmCallback("https://spclient.wg.spotify.com/widevine-license/v1/audio/license", false, http))
+        // Karaoke runs on the decoded audio, after the probe, so it covers every source.
+        fr.spotifeur.karaoke.Karaoke.init(this)
         val renderers = object : DefaultRenderersFactory(this) {
             override fun getCodecAdapterFactory(): androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Factory {
                 val factory = super.getCodecAdapterFactory()
@@ -72,9 +74,11 @@ class SpotifeurPlaybackService : MediaSessionService() {
             override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 NormalizingAudioSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    // The probe sees the decoded music alone; the host's voice is mixed in after it.
-                    .setAudioProcessors(if (BuildConfig.BUILD_TYPE == "debug") arrayOf(SignalProbe(), fr.spotifeur.host.HostMixProcessor())
-                        else arrayOf(fr.spotifeur.host.HostMixProcessor())).build())
+                    // The probe sees the decoded music alone; karaoke works on the music; the host's voice is mixed in last.
+                    .setAudioProcessors(fr.spotifeur.karaoke.KaraokeProcessor(fr.spotifeur.karaoke.Karaoke::activeModel,
+                        onBatch = { ms -> android.util.Log.i("SpotifeurKaraoke", "batch $ms ms") })
+                        .let { karaoke -> if (BuildConfig.BUILD_TYPE == "debug") arrayOf(SignalProbe(), karaoke, fr.spotifeur.host.HostMixProcessor())
+                            else arrayOf(karaoke, fr.spotifeur.host.HostMixProcessor()) }).build())
                     .also { normalizingSink = it }
         }
         // Playlists have no length and stay out of both caches: the data source keeps those itself.

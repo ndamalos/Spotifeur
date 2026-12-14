@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="karaoke_on">Karaoké : retirer la voix</string>
+    <string name="karaoke_off">Karaoké activé : remettre la voix</string>
+    <string name="karaoke_title">Karaoké</string>
+    <string name="karaoke_explain">Retire la voix du chanteur pour chanter avec les paroles. Cela fonctionne sur votre téléphone avec un modèle d\'IA téléchargé une seule fois (%1$d Mo). Chaque titre démarre quelques secondes plus tard, le temps de le préparer.</string>
+    <string name="karaoke_credit">Séparation des voix : Spleeter de Deezer (licence MIT), converti par le projet sherpa-onnx.</string>
+    <string name="karaoke_download">Télécharger et activer</string>
+    <string name="karaoke_turn_on">Activer</string>
+    <string name="karaoke_delete">Supprimer le modèle</string>
+    <string name="karaoke_cancel">Annuler</string>
+    <string name="karaoke_failed">Impossible de télécharger ou de charger le modèle. Vérifiez la connexion et réessayez.</string>
+</resources>
