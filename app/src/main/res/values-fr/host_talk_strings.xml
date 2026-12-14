@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="host_talk_button">Parler à l\'animateur</string>
+    <string name="host_talk_connecting">Connexion…</string>
+    <string name="host_talk_listening">À l\'écoute… touchez pour arrêter</string>
+    <string name="host_talk_working">C\'est parti…</string>
+    <string name="host_talk_speaking">L\'animateur répond…</string>
+    <string name="host_talk_hint">Demandez un titre (« mets un Daft Punk après celui-ci ») ou un réglage (« parle moins », « silence pendant une heure », « je pars courir 5 km »).</string>
+    <string name="host_talk_denied">Micro non autorisé. Vous pouvez l\'autoriser dans les réglages Android de l\'app.</string>
+    <string name="host_talk_no_answer">L\'animateur n\'a pas répondu. Réessayez, un peu plus près du téléphone.</string>
+    <string name="host_talk_offline">Pas de connexion.</string>
+    <string name="host_talk_quota">Le quota Gemini gratuit du jour est épuisé.</string>
+    <string name="host_talk_failed">Ça n\'a pas marché. Réessayez.</string>
+</resources>

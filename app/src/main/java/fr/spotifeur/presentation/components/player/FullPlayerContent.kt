@@ -803,7 +803,7 @@ fun FullPlayerContent(
         CastBottomSheet(playerViewModel = playerViewModel, onDismiss = { showOutputSheet = false })
     }
     if (showHostSheet) {
-        HostSheet(onDismiss = { showHostSheet = false }, onOpenSettings = playerViewModel::openHostSettings)
+        HostSheet(onDismiss = { showHostSheet = false }, onOpenSettings = playerViewModel::openHostSettings, model = playerViewModel.model)
     }
 
     val artistPickerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

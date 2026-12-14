@@ -44,7 +44,7 @@ data class LiveRequest(
 object GeminiLive {
     const val SAMPLE_RATE = 24_000
     private const val HOST = "generativelanguage.googleapis.com"
-    private const val ENDPOINT = "wss://$HOST/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+    internal const val ENDPOINT = "wss://$HOST/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
     internal val client: OkHttpClient by lazy {
         OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)

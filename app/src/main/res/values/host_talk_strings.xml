@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="host_talk_button">Talk to host</string>
+    <string name="host_talk_connecting">Connecting…</string>
+    <string name="host_talk_listening">Listening… tap to stop</string>
+    <string name="host_talk_working">On it…</string>
+    <string name="host_talk_speaking">Host is answering…</string>
+    <string name="host_talk_hint">Ask for a song (\"play something by Daft Punk next\") or a change (\"talk less\", \"quiet for an hour\", \"I\'m going for a 5 km run\").</string>
+    <string name="host_talk_denied">Microphone not allowed. You can allow it in the app\'s Android settings.</string>
+    <string name="host_talk_no_answer">The host didn\'t answer. Try again, a little closer to the phone.</string>
+    <string name="host_talk_offline">No connection.</string>
+    <string name="host_talk_quota">Today\'s free Gemini quota is used up.</string>
+    <string name="host_talk_failed">That didn\'t work. Try again.</string>
+</resources>
